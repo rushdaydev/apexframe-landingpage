@@ -6,6 +6,7 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  Loader2,
   Moon,
   RotateCcw,
   Sun,
@@ -43,6 +44,8 @@ export function DioramaViewport() {
   const [lightMood, setLightMood] = useState<DioramaLightMood>('studio');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const [loadProgress, setLoadProgress] = useState({ loaded: 0, total: 9 });
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const controlsApiRef = useRef<{
     moveToPreset: (preset: DioramaCameraPreset) => void;
@@ -59,7 +62,7 @@ export function DioramaViewport() {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(
-      36,
+      34,
       initialWidth / initialHeight,
       0.1,
       60
@@ -73,7 +76,7 @@ export function DioramaViewport() {
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 0.86;
     renderer.setPixelRatio(
       isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
     );
@@ -83,7 +86,7 @@ export function DioramaViewport() {
     renderer.domElement.className = 'block h-full w-full cursor-grab active:cursor-grabbing';
     renderer.domElement.setAttribute(
       'aria-label',
-      'Interactive 3D miniature coffee shop diorama viewport. Drag to orbit and scroll to zoom.'
+      'Interactive 3D cozy cafe diorama viewport rendered with Under The Layer assets. Drag to orbit and scroll to zoom.'
     );
     container.appendChild(renderer.domElement);
 
@@ -94,167 +97,28 @@ export function DioramaViewport() {
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    const rig: DioramaRigHandles = buildCafeDioramaScene(
-      scene,
-      renderer,
-      isSoftwareGl
-    );
-    applyLightingMood(scene, rig, 'studio');
-
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...initialPreset.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
     controls.enablePan = false;
-    controls.minDistance = 3.4;
-    controls.maxDistance = 13.5;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 11.5;
     controls.minPolarAngle = 0.25;
-    controls.maxPolarAngle = Math.PI / 2 - 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
     controls.update();
 
-    if (!isSoftwareGl) {
-      renderer.compile(scene, camera);
-    }
-
+    let rig: DioramaRigHandles | null = null;
     let frameId = 0;
-    let timerId = 0;
-    let renderBusy = false;
-    let renderDirty = false;
     let transitioning = false;
     let lastTimestamp = performance.now();
+    let elapsedSec = 0;
     let disposed = false;
-
-    function afterDraw(cb: () => void) {
-      const gl = renderer.getContext() as WebGL2RenderingContext | null;
-      if (!gl || typeof gl.fenceSync !== 'function') {
-        timerId = window.setTimeout(cb, 80);
-        return;
-      }
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
-        if (state === gl.UNSIGNALED) {
-          timerId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          timerId = window.setTimeout(cb, 80);
-        }
-      };
-      timerId = window.setTimeout(poll, 5);
-    }
-
-    function requestRender() {
-      if (disposed) return;
-      if (renderBusy) {
-        renderDirty = true;
-        return;
-      }
-      renderBusy = true;
-      frameId = requestAnimationFrame((now) => {
-        if (disposed) return;
-        renderDirty = false;
-        const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
-        lastTimestamp = now;
-
-        if (transitioning) {
-          if (isSoftwareGl) {
-            camera.position.copy(_targetCamPos);
-            controls.target.copy(_targetLookAt);
-            transitioning = false;
-          } else {
-            const lambda = 7.5;
-            camera.position.x = THREE.MathUtils.damp(
-              camera.position.x,
-              _targetCamPos.x,
-              lambda,
-              dt
-            );
-            camera.position.y = THREE.MathUtils.damp(
-              camera.position.y,
-              _targetCamPos.y,
-              lambda,
-              dt
-            );
-            camera.position.z = THREE.MathUtils.damp(
-              camera.position.z,
-              _targetCamPos.z,
-              lambda,
-              dt
-            );
-            controls.target.x = THREE.MathUtils.damp(
-              controls.target.x,
-              _targetLookAt.x,
-              lambda,
-              dt
-            );
-            controls.target.y = THREE.MathUtils.damp(
-              controls.target.y,
-              _targetLookAt.y,
-              lambda,
-              dt
-            );
-            controls.target.z = THREE.MathUtils.damp(
-              controls.target.z,
-              _targetLookAt.z,
-              lambda,
-              dt
-            );
-
-            if (
-              camera.position.distanceToSquared(_targetCamPos) < 0.0005 &&
-              controls.target.distanceToSquared(_targetLookAt) < 0.0005
-            ) {
-              camera.position.copy(_targetCamPos);
-              controls.target.copy(_targetLookAt);
-              transitioning = false;
-            }
-          }
-        }
-
-        controls.update();
-        renderer.render(scene, camera);
-
-        const done = () => {
-          renderBusy = false;
-          if (disposed) return;
-          if (renderDirty || transitioning) {
-            requestRender();
-          }
-        };
-
-        if (isSoftwareGl) afterDraw(done);
-        else done();
-      });
-    }
 
     const onControlStart = () => {
       transitioning = false;
     };
-    const onControlChange = () => {
-      requestRender();
-    };
     controls.addEventListener('start', onControlStart);
-    controls.addEventListener('change', onControlChange);
-
-    controlsApiRef.current = {
-      moveToPreset: (preset) => {
-        const cfg = DIORAMA_CAMERA_PRESETS[preset];
-        _targetCamPos.set(...cfg.position);
-        _targetLookAt.set(...cfg.target);
-        transitioning = true;
-        lastTimestamp = performance.now();
-        requestRender();
-      },
-      setMood: (mood) => {
-        applyLightingMood(scene, rig, mood);
-        requestRender();
-      },
-    };
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -264,23 +128,114 @@ export function DioramaViewport() {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      requestRender();
+      if (rig && isSoftwareGl) {
+        renderer.render(scene, camera);
+      }
     });
     resizeObserver.observe(container);
 
-    requestRender();
-    setSceneReady(true);
+    function animate(now: number) {
+      if (disposed || !rig) return;
+      const dt = Math.min((now - lastTimestamp) / 1000, 0.05);
+      lastTimestamp = now;
+      elapsedSec += dt;
+
+      if (transitioning) {
+        if (isSoftwareGl) {
+          camera.position.copy(_targetCamPos);
+          controls.target.copy(_targetLookAt);
+          transitioning = false;
+        } else {
+          const lambda = 7.5;
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, lambda, dt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetCamPos.y, lambda, dt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetCamPos.z, lambda, dt);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLookAt.x, lambda, dt);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLookAt.y, lambda, dt);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, lambda, dt);
+
+          if (
+            camera.position.distanceToSquared(_targetCamPos) < 0.0005 &&
+            controls.target.distanceToSquared(_targetLookAt) < 0.0005
+          ) {
+            camera.position.copy(_targetCamPos);
+            controls.target.copy(_targetLookAt);
+            transitioning = false;
+          }
+        }
+      }
+
+      rig.update(dt, elapsedSec);
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (!isSoftwareGl) {
+        frameId = requestAnimationFrame(animate);
+      }
+    }
+
+    buildCafeDioramaScene(scene, renderer, isSoftwareGl, (loaded, total) => {
+      if (!disposed) {
+        setLoadProgress({ loaded, total });
+      }
+    })
+      .then((handles) => {
+        if (disposed) {
+          handles.dispose();
+          return;
+        }
+        rig = handles;
+        applyLightingMood(scene, rig, 'studio');
+        if (!isSoftwareGl) {
+          renderer.compile(scene, camera);
+        }
+
+        controlsApiRef.current = {
+          moveToPreset: (preset) => {
+            const cfg = DIORAMA_CAMERA_PRESETS[preset];
+            _targetCamPos.set(...cfg.position);
+            _targetLookAt.set(...cfg.target);
+            transitioning = true;
+            lastTimestamp = performance.now();
+            if (isSoftwareGl && rig) {
+              camera.position.copy(_targetCamPos);
+              controls.target.copy(_targetLookAt);
+              controls.update();
+              renderer.render(scene, camera);
+            }
+          },
+          setMood: (mood) => {
+            if (!rig) return;
+            applyLightingMood(scene, rig, mood);
+            if (isSoftwareGl) {
+              renderer.render(scene, camera);
+            }
+          },
+        };
+
+        lastTimestamp = performance.now();
+        rig.update(0, 0);
+        controls.update();
+        renderer.render(scene, camera);
+        setSceneReady(true);
+
+        if (!isSoftwareGl) {
+          frameId = requestAnimationFrame(animate);
+        }
+      })
+      .catch((cause) => {
+        if (disposed) return;
+        setLoadError(cause instanceof Error ? cause.message : 'Failed to load 3D diorama assets');
+      });
 
     return () => {
       disposed = true;
       controlsApiRef.current = null;
       cancelAnimationFrame(frameId);
-      clearTimeout(timerId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlStart);
-      controls.removeEventListener('change', onControlChange);
       controls.dispose();
-      rig.dispose();
+      rig?.dispose();
       envTarget.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -301,18 +256,34 @@ export function DioramaViewport() {
 
   return (
     <div
-      data-diorama-state={sceneReady ? 'ready' : 'loading'}
+      data-diorama-state={loadError ? 'error' : sceneReady ? 'ready' : 'loading'}
       data-camera-preset={cameraPreset}
       data-light-mood={lightMood}
-      className="relative aspect-video w-full overflow-hidden bg-background"
+      className="relative aspect-video w-full overflow-hidden bg-[#EDE2D3]"
     >
       <div ref={mountRef} className="h-full w-full" />
 
+      {!sceneReady && !loadError ? (
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#EDE2D3]/95 text-[#3F3124]">
+          <Loader2 className="size-6 animate-spin text-[#D97706]" aria-hidden="true" />
+          <span className="text-xs font-semibold tracking-wide">
+            Loading Cozy Cafe Diorama ({loadProgress.loaded}/{loadProgress.total})
+          </span>
+        </div>
+      ) : null}
+
+      {loadError ? (
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 bg-[#111114] px-6 text-center text-sm text-rose-300">
+          <span className="font-semibold">Unable to load 3D diorama assets</span>
+          <span className="text-xs text-muted-foreground">{loadError}</span>
+        </div>
+      ) : null}
+
       <div className="pointer-events-none absolute left-3 top-3 z-10 sm:left-4 sm:top-4">
-        <div className="inline-flex items-center gap-2 rounded-lg border border-border bg-card/95 px-3 py-1.5 text-xs font-medium text-foreground">
+        <div className="inline-flex items-center gap-2 rounded-lg border border-black/10 bg-[#18181B]/90 px-3 py-1.5 text-xs font-medium text-[#FAFAFA] backdrop-blur-sm">
           <Camera className="size-3.5 text-primary" aria-hidden="true" />
           <span>Interactive Three.js Set</span>
-          <span className="hidden text-muted-foreground sm:inline">
+          <span className="hidden text-zinc-400 sm:inline">
             / Drag to orbit
           </span>
         </div>
@@ -324,7 +295,7 @@ export function DioramaViewport() {
           onClick={() => setDockCollapsed((prev) => !prev)}
           aria-expanded={!dockCollapsed}
           aria-label={dockCollapsed ? 'Show 3D controls' : 'Hide 3D controls'}
-          className="pointer-events-auto mb-1.5 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card/95 px-3 py-1 text-xs font-semibold text-muted-foreground transition-colors duration-200 hover:border-border-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="pointer-events-auto mb-1.5 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-black/10 bg-[#18181B]/90 px-3 py-1 text-xs font-semibold text-zinc-300 backdrop-blur-sm transition-colors duration-200 hover:border-white/25 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {dockCollapsed ? (
             <>
@@ -343,15 +314,13 @@ export function DioramaViewport() {
         </button>
 
         {!dockCollapsed ? (
-          <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-border bg-card/95 px-2.5 py-2 shadow-lg sm:gap-3 sm:px-3.5">
+          <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-black/10 bg-[#18181B]/92 px-2.5 py-2 shadow-lg backdrop-blur-sm sm:gap-3 sm:px-3.5">
             <div
               role="group"
               aria-label="Camera angle presets"
               className="flex items-center gap-1"
             >
-              {(
-                Object.values(DIORAMA_CAMERA_PRESETS)
-              ).map((preset) => {
+              {Object.values(DIORAMA_CAMERA_PRESETS).map((preset) => {
                 const active = cameraPreset === preset.id;
                 return (
                   <button
@@ -362,7 +331,7 @@ export function DioramaViewport() {
                     className={`min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       active
                         ? 'bg-primary text-primary-foreground'
-                        : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                        : 'text-zinc-300 hover:bg-white/10 hover:text-white'
                     }`}
                   >
                     {preset.label}
@@ -373,7 +342,7 @@ export function DioramaViewport() {
 
             <span
               aria-hidden="true"
-              className="hidden h-5 w-px bg-border sm:inline-block"
+              className="hidden h-5 w-px bg-white/15 sm:inline-block"
             />
 
             <div
@@ -387,12 +356,12 @@ export function DioramaViewport() {
                 onClick={() => handleMoodSelect('studio')}
                 className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   lightMood === 'studio'
-                    ? 'bg-secondary text-primary'
-                    : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
+                    ? 'bg-white/15 text-primary'
+                    : 'text-zinc-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Moon className="size-3.5" aria-hidden="true" />
-                <span>Warm Studio</span>
+                <span>Pastel Studio</span>
               </button>
               <button
                 type="button"
@@ -400,12 +369,12 @@ export function DioramaViewport() {
                 onClick={() => handleMoodSelect('sunlit')}
                 className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   lightMood === 'sunlit'
-                    ? 'bg-secondary text-primary'
-                    : 'text-muted-foreground hover:bg-secondary/70 hover:text-foreground'
+                    ? 'bg-white/15 text-primary'
+                    : 'text-zinc-300 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Sun className="size-3.5" aria-hidden="true" />
-                <span>Sunlit</span>
+                <span>Golden Hour</span>
               </button>
             </div>
 
@@ -413,7 +382,7 @@ export function DioramaViewport() {
               type="button"
               onClick={() => handlePresetSelect('isometric')}
               aria-label="Reset camera view"
-              className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors duration-200 hover:border-border-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition-colors duration-200 hover:border-white/30 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RotateCcw className="size-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Reset</span>
