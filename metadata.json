@@ -1,0 +1,6 @@
+{
+  "name": "ApexFrame 3D Studio",
+  "description": "Stylized 3D storytelling videos rendered locally with Three.js and Remotion. 1080p Shorts and Long-Form episodes with ElevenLabs voiceover, SFX, and word-synced captions in 48 hours.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
