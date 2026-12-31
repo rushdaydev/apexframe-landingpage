@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -17,7 +17,7 @@ import {
   STUDIO_LINKS,
   SWEATER_SWATCHES,
 } from '@/data/cozyCatalog';
-import { playSquishyClayEntrance } from '@/lib/cozyModalMotion';
+import { playClayModalClose, playClayModalOpen } from '@/lib/cozyModalMotion';
 import type { CharacterId, RecolorSwatch } from '@/types/universe.types';
 
 type CharacterLabDrawerProps = {
@@ -46,22 +46,45 @@ export function CharacterLabDrawer({
   onSelectSwatch,
 }: CharacterLabDrawerProps) {
   const [showAllClips, setShowAllClips] = useState(false);
+  const [rendered, setRendered] = useState(open);
   const drawerRef = useRef<HTMLElement | null>(null);
+  const activeTimelineRef = useRef<gsap.core.Timeline | null>(null);
 
-  useLayoutEffect(() => {
-    if (!open || !drawerRef.current) return;
-    const isDesktop =
-      typeof window !== 'undefined' && window.innerWidth >= 640;
-    const tl = playSquishyClayEntrance(
-      drawerRef.current,
-      isDesktop ? 'drawer-desktop' : 'drawer-mobile'
-    );
-    return () => {
-      tl.kill();
-    };
+  useEffect(() => {
+    if (open) {
+      setRendered(true);
+    }
   }, [open]);
 
-  if (!open) return null;
+  useLayoutEffect(() => {
+    if (!rendered || !drawerRef.current) return;
+    const isDesktop =
+      typeof window !== 'undefined' && window.innerWidth >= 640;
+    const variant = isDesktop ? 'drawer-desktop' : 'drawer-mobile';
+
+    activeTimelineRef.current?.kill();
+
+    if (open) {
+      activeTimelineRef.current = playClayModalOpen(
+        drawerRef.current,
+        null,
+        variant
+      );
+    } else {
+      activeTimelineRef.current = playClayModalClose(
+        drawerRef.current,
+        null,
+        () => setRendered(false),
+        variant
+      );
+    }
+
+    return () => {
+      activeTimelineRef.current?.kill();
+    };
+  }, [open, rendered]);
+
+  if (!rendered) return null;
 
   const charMeta = SHOWCASE_CHARACTERS[activeCharacter];
   const visibleClips = showAllClips
@@ -72,7 +95,9 @@ export function CharacterLabDrawer({
     <aside
       ref={drawerRef}
       aria-label="Live Three.js Character Rig Playground"
-      className="cozy-hud-pill fixed inset-x-3 bottom-20 z-30 flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl will-change-transform sm:inset-x-auto sm:bottom-20 sm:right-5 sm:top-20 sm:max-h-[calc(100dvh-10rem)] sm:w-[356px]"
+      className={`cozy-hud-pill fixed inset-x-3 bottom-20 z-30 flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl will-change-transform sm:inset-x-auto sm:bottom-20 sm:right-5 sm:top-20 sm:max-h-[calc(100dvh-10rem)] sm:w-[356px] ${
+        !open ? 'pointer-events-none' : ''
+      }`}
     >
       {/* Pinned Header + Character Switcher */}
       <div className="shrink-0 space-y-3 border-b border-border/80 bg-muted/30 px-4 pb-3.5 pt-4 sm:px-5">
@@ -92,7 +117,7 @@ export function CharacterLabDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close Live Character Lab"
-            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border/75 bg-card/85 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex size-9 shrink-0 -rotate-6 cursor-pointer items-center justify-center rounded-xl border border-border/75 bg-card/90 text-muted-foreground transition-[transform,background-color,color] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-90 hover:scale-115 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
