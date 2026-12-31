@@ -66,6 +66,15 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
   const [activeTab, setActiveTab] = useState('overview');
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const didMountTabRef = useRef(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   const familyCast = CHARACTER_ROSTER.filter((c) => c.category === 'family');
   const workplaceCast = CHARACTER_ROSTER.filter(
@@ -96,7 +105,13 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
       ?.writeText(THREEJS_QUICKSTART_SNIPPET)
       .then(() => {
         setCopied(true);
-        setTimeout(() => setCopied(false), 1800);
+        if (copyTimerRef.current) {
+          clearTimeout(copyTimerRef.current);
+        }
+        copyTimerRef.current = setTimeout(() => {
+          copyTimerRef.current = null;
+          setCopied(false);
+        }, 1800);
       })
       .catch(() => {});
   }

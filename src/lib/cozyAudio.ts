@@ -44,6 +44,7 @@ export class CozyAudioEngine {
   private tracks: Partial<Record<ThemeMood, HTMLAudioElement>> = {};
   private fadeRafId: number | null = null;
   private pausedForHiddenTab = false;
+  private readonly pendingChimeTimers = new Set<ReturnType<typeof setTimeout>>();
   private readonly handleVisibilityBound: () => void;
 
   constructor(initialMood: ThemeMood = 'day') {
@@ -271,7 +272,7 @@ export class CozyAudioEngine {
     }
     if (kind === 'mood') {
       this.tone(ctx, 440, 587.33, 0.14, 0.036, 'sine');
-      setTimeout(() => this.tone(ctx, 587.33, 659.25, 0.16, 0.032, 'sine'), 70);
+      this.scheduleChimeTone(ctx, 587.33, 659.25, 0.16, 0.032, 'sine', 70);
       return;
     }
     if (kind === 'steam') {
@@ -279,7 +280,24 @@ export class CozyAudioEngine {
       return;
     }
     this.tone(ctx, 523.25, 659.25, 0.12, 0.036, 'sine');
-    setTimeout(() => this.tone(ctx, 659.25, 783.99, 0.16, 0.028, 'sine'), 85);
+    this.scheduleChimeTone(ctx, 659.25, 783.99, 0.16, 0.028, 'sine', 85);
+  }
+
+  private scheduleChimeTone(
+    ctx: AudioContext,
+    startHz: number,
+    endHz: number,
+    durationSec: number,
+    peakGain: number,
+    type: OscillatorType,
+    delayMs: number
+  ): void {
+    const timer = setTimeout(() => {
+      this.pendingChimeTimers.delete(timer);
+      if (!this.enabled || this.ctx !== ctx || ctx.state === 'closed') return;
+      this.tone(ctx, startHz, endHz, durationSec, peakGain, type);
+    }, delayMs);
+    this.pendingChimeTimers.add(timer);
   }
 
   private tone(
@@ -309,6 +327,10 @@ export class CozyAudioEngine {
 
   public dispose(): void {
     this.cancelFade();
+    for (const timer of this.pendingChimeTimers) {
+      clearTimeout(timer);
+    }
+    this.pendingChimeTimers.clear();
     if (typeof document !== 'undefined') {
       document.removeEventListener(
         'visibilitychange',

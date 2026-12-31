@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CastAndRigModal } from '@/components/universe/CastAndRigModal';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { CharacterLabDrawer } from '@/components/universe/CharacterLabDrawer';
-import { FreeRakaModal } from '@/components/universe/FreeRakaModal';
-import { PacksModal } from '@/components/universe/PacksModal';
 import { PreloaderOverlay } from '@/components/universe/PreloaderOverlay';
 import { QuickDock } from '@/components/universe/QuickDock';
 import { RoomViewport } from '@/components/universe/RoomViewport';
-import { StudioModal } from '@/components/universe/StudioModal';
 import { TopBarControls } from '@/components/universe/TopBarControls';
 import { resolveHotspotAction } from '@/data/cozyCatalog';
+
+const CastAndRigModal = lazy(() =>
+  import('@/components/universe/CastAndRigModal').then((m) => ({
+    default: m.CastAndRigModal,
+  }))
+);
+const FreeRakaModal = lazy(() =>
+  import('@/components/universe/FreeRakaModal').then((m) => ({
+    default: m.FreeRakaModal,
+  }))
+);
+const PacksModal = lazy(() =>
+  import('@/components/universe/PacksModal').then((m) => ({
+    default: m.PacksModal,
+  }))
+);
+const StudioModal = lazy(() =>
+  import('@/components/universe/StudioModal').then((m) => ({
+    default: m.StudioModal,
+  }))
+);
 import {
   DEFAULT_CHARACTER_CLIPS,
   resolveInactiveCharacterReset,
@@ -268,27 +285,29 @@ export default function App() {
         onSelectSwatch={handleSelectSwatch}
       />
 
-      <PacksModal
-        open={activeModal === 'packs'}
-        highlightVolume={packsHighlight}
-        onOpenChange={(open) => setActiveModal(open ? 'packs' : null)}
-      />
+      <Suspense fallback={null}>
+        <PacksModal
+          open={activeModal === 'packs'}
+          highlightVolume={packsHighlight}
+          onOpenChange={(open) => setActiveModal(open ? 'packs' : null)}
+        />
 
-      <CastAndRigModal
-        open={activeModal === 'cast'}
-        onOpenChange={(open) => setActiveModal(open ? 'cast' : null)}
-      />
+        <CastAndRigModal
+          open={activeModal === 'cast'}
+          onOpenChange={(open) => setActiveModal(open ? 'cast' : null)}
+        />
 
-      <FreeRakaModal
-        open={activeModal === 'free-raka'}
-        onOpenChange={(open) => setActiveModal(open ? 'free-raka' : null)}
-        onOpenLab={() => handleOpenLabFor('raka')}
-      />
+        <FreeRakaModal
+          open={activeModal === 'free-raka'}
+          onOpenChange={(open) => setActiveModal(open ? 'free-raka' : null)}
+          onOpenLab={() => handleOpenLabFor('raka')}
+        />
 
-      <StudioModal
-        open={activeModal === 'studio'}
-        onOpenChange={(open) => setActiveModal(open ? 'studio' : null)}
-      />
+        <StudioModal
+          open={activeModal === 'studio'}
+          onOpenChange={(open) => setActiveModal(open ? 'studio' : null)}
+        />
+      </Suspense>
 
       <PreloaderOverlay
         visible={!sceneReady}
