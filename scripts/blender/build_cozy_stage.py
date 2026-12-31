@@ -772,13 +772,16 @@ def build_cozy_room_v2():
             prop_parts.append(create_box(f"Key_{row_i}_{col_j}", (0.032, 0.033, 0.016), (row_x, ky, 0.788), (0, 0.06, 0), mat=k_mat, bevel=0.004))
     prop_parts.append(create_sphere("Mouse", 0.048, (1.25, 0.85, 0.56), (-1.04, 0.14, 0.774), mat=mats["blush"], segments=16, rings=10))
 
-    # Wooden Headphone Stand + Cute Sky-Blue Over-Ear Headphones (left side of desk!)
+    # Wooden Headphone Stand + Cute Sky-Blue Over-Ear Headphones (separate hoverable prop!)
     hp_x, hp_y = -1.26, -0.04
-    prop_parts.append(create_cylinder("HP_Base", 0.068, 0.022, (hp_x, hp_y, 0.758), mat=mats["oak_trim"], vertices=20, bevel=0.007))
-    prop_parts.append(create_cylinder("HP_Stem", 0.014, 0.24, (hp_x, hp_y, 0.88), mat=mats["oak_trim"], vertices=12, bevel=0.003))
-    prop_parts.append(create_torus("HP_Band", 0.085, 0.018, (hp_x, hp_y, 0.94), (math.pi / 2, 0, math.radians(25)), (1.0, 1.0, 1.0), mat=mats["sky"], major_seg=24, minor_seg=10))
-    prop_parts.append(create_sphere("HP_CupL", 0.046, (0.65, 1.0, 1.1), (hp_x - 0.068, hp_y - 0.032, 0.86), (0, 0, math.radians(25)), mat=mats["sky_deep"], segments=14, rings=10))
-    prop_parts.append(create_sphere("HP_CupR", 0.046, (0.65, 1.0, 1.1), (hp_x + 0.068, hp_y + 0.032, 0.86), (0, 0, math.radians(25)), mat=mats["sky_deep"], segments=14, rings=10))
+    hp_parts = [
+        create_cylinder("HP_Base", 0.068, 0.022, (hp_x, hp_y, 0.758), mat=mats["oak_trim"], vertices=20, bevel=0.007),
+        create_cylinder("HP_Stem", 0.014, 0.24, (hp_x, hp_y, 0.88), mat=mats["oak_trim"], vertices=12, bevel=0.003),
+        create_torus("HP_Band", 0.085, 0.018, (hp_x, hp_y, 0.94), (math.pi / 2, 0, math.radians(25)), (1.0, 1.0, 1.0), mat=mats["sky"], major_seg=24, minor_seg=10),
+        create_sphere("HP_CupL", 0.046, (0.65, 1.0, 1.1), (hp_x - 0.068, hp_y - 0.032, 0.86), (0, 0, math.radians(25)), mat=mats["sky_deep"], segments=14, rings=10),
+        create_sphere("HP_CupR", 0.046, (0.65, 1.0, 1.1), (hp_x + 0.068, hp_y + 0.032, 0.86), (0, 0, math.radians(25)), mat=mats["sky_deep"], segments=14, rings=10),
+    ]
+    prop_headphones = join_objects(hp_parts, "Prop_Headphones", pivot=(hp_x, hp_y, 0.745))
 
     # Cute Ceramic Vase with 3 Daisy Flowers beside Headphone Stand
     vx, vy = -1.48, -0.10
@@ -913,15 +916,19 @@ def build_cozy_room_v2():
             lz = hpz + 0.03 - t * vz_len
             prop_parts.append(create_sphere(f"VineLeaf_{v_i}_{lf}", 0.026, (0.7, 1.2, 0.45), (lx, ly, lz), (0.3, 0.2, lf), mat=mats["leaf" if lf % 2 == 0 else "leaf_dark"], segments=10, rings=8))
 
-    # Cute Round Wall Clock with Clock Hands (cleanly below fairy string lights)
-    prop_parts.append(create_cylinder("Clock_Rim", 0.145, 0.05, (-1.69, 0.32, 1.84), (0, math.pi / 2, 0), mat=mats["oak_trim"], vertices=28, bevel=0.014))
-    prop_parts.append(create_cylinder("Clock_Face", 0.115, 0.054, (-1.682, 0.32, 1.84), (0, math.pi / 2, 0), mat=mats["cream"], vertices=28, bevel=0.006))
-    prop_parts.append(create_box("Clock_Hand1", (0.015, 0.014, 0.065), (-1.652, 0.32, 1.865), mat=mats["oak_dark"], bevel=0.003))
-    prop_parts.append(create_box("Clock_Hand2", (0.015, 0.055, 0.014), (-1.652, 0.345, 1.84), mat=mats["coral"], bevel=0.003))
+    # Cute Round Wall Clock with Clock Hands (separate hoverable prop!)
+    clock_parts = [
+        create_cylinder("Clock_Rim", 0.145, 0.05, (-1.69, 0.32, 1.84), (0, math.pi / 2, 0), mat=mats["oak_trim"], vertices=28, bevel=0.014),
+        create_cylinder("Clock_Face", 0.115, 0.054, (-1.682, 0.32, 1.84), (0, math.pi / 2, 0), mat=mats["cream"], vertices=28, bevel=0.006),
+        create_box("Clock_Hand1", (0.015, 0.014, 0.065), (-1.652, 0.32, 1.865), mat=mats["oak_dark"], bevel=0.003),
+        create_box("Clock_Hand2", (0.015, 0.055, 0.014), (-1.652, 0.345, 1.84), mat=mats["coral"], bevel=0.003),
+    ]
+    prop_clock = join_objects(clock_parts, "Prop_WallClock", pivot=(-1.69, 0.32, 1.84))
 
     # 8. Right Wall Shelves, Books, Poster & 3D Wooden "RUSHDAY DEV!" Windowsill Letters
     prop_parts.append(create_box("Shelf_Right", (0.94, 0.26, 0.055), (-0.72, 1.59, 1.86), mat=mats["oak_trim"], bevel=0.016))
-    # Books + Boba Cup + Mini Blocks on Right Shelf
+    # Books (separate hoverable prop!) + Boba Cup (separate hoverable prop!) + Mini Blocks on Right Shelf
+    shelf_book_parts = []
     for b_idx, (bx, bw, bh, bm) in enumerate([
         (-1.06, 0.062, 0.23, "coral"),
         (-0.99, 0.058, 0.20, "butter"),
@@ -929,11 +936,15 @@ def build_cozy_room_v2():
         (-0.85, 0.058, 0.19, "lilac"),
         (-0.78, 0.062, 0.24, "blush"),
     ]):
-        prop_parts.append(create_box(f"RBook_{b_idx}", (bw, 0.17, bh), (bx, 1.57, 1.888 + bh / 2), mat=mats[bm], bevel=0.012))
-    # Cute Boba Tea Cup on Right Shelf
-    prop_parts.append(create_cylinder("Boba_Cup", 0.055, 0.135, (-0.54, 1.57, 1.955), mat=mats["butter"], vertices=18, bevel=0.014))
-    prop_parts.append(create_cylinder("Boba_Lid", 0.060, 0.022, (-0.54, 1.57, 2.025), mat=mats["cream"], vertices=18, bevel=0.006))
-    prop_parts.append(create_cylinder("Boba_Straw", 0.009, 0.08, (-0.54, 1.57, 2.065), (0.12, 0, 0), mat=mats["coral"], vertices=10, bevel=0.002))
+        shelf_book_parts.append(create_box(f"RBook_{b_idx}", (bw, 0.17, bh), (bx, 1.57, 1.888 + bh / 2), mat=mats[bm], bevel=0.012))
+    prop_shelf_books = join_objects(shelf_book_parts, "Prop_ShelfBooks", pivot=(-0.92, 1.57, 1.888))
+    # Cute Boba Tea Cup on Right Shelf (separate hoverable prop!)
+    boba_parts = [
+        create_cylinder("Boba_Cup", 0.055, 0.135, (-0.54, 1.57, 1.955), mat=mats["butter"], vertices=18, bevel=0.014),
+        create_cylinder("Boba_Lid", 0.060, 0.022, (-0.54, 1.57, 2.025), mat=mats["cream"], vertices=18, bevel=0.006),
+        create_cylinder("Boba_Straw", 0.009, 0.08, (-0.54, 1.57, 2.065), (0.12, 0, 0), mat=mats["coral"], vertices=10, bevel=0.002),
+    ]
+    prop_boba = join_objects(boba_parts, "Prop_BobaCup", pivot=(-0.54, 1.57, 1.888))
     # 3 Mini Wood Cubes ("3 D ♥")
     for k_i, kx in enumerate([-0.38, -0.29]):
         prop_parts.append(create_box(f"ShelfCube_{k_i}", (0.075, 0.075, 0.075), (kx, 1.57, 1.925), mat=mats["oak_desk"], bevel=0.012))
@@ -976,15 +987,20 @@ def build_cozy_room_v2():
                 bevel=0.01,
             )
         )
-    # Adorable Pastel Aqua Terrarium Bowl with Mini Clay Fish on Stool!
-    prop_parts.append(create_sphere("Bowl_Water", 0.165, (1.0, 1.0, 0.85), (stx, sty, 0.42), mat=mats["sky"], segments=22, rings=14))
-    prop_parts.append(create_torus("Bowl_Rim", 0.115, 0.016, (stx, sty, 0.535), mat=mats["cream"], major_seg=22, minor_seg=10))
-    prop_parts.append(create_sphere("MiniFish_Body", 0.055, (1.25, 0.8, 0.9), (stx, sty, 0.43), (0, 0, 0.4), mat=mats["coral"], segments=14, rings=10))
-    prop_parts.append(create_sphere("MiniFish_Tail", 0.032, (0.9, 0.4, 1.1), (stx - 0.065, sty - 0.025, 0.43), (0, 0, 0.4), mat=mats["butter"], segments=10, rings=8))
+    # Adorable Pastel Aqua Terrarium Bowl with Mini Clay Fish on Stool (separate hoverable prop!)
+    fishbowl_parts = [
+        create_sphere("Bowl_Water", 0.165, (1.0, 1.0, 0.85), (stx, sty, 0.42), mat=mats["sky"], segments=22, rings=14),
+        create_torus("Bowl_Rim", 0.115, 0.016, (stx, sty, 0.535), mat=mats["cream"], major_seg=22, minor_seg=10),
+        create_sphere("MiniFish_Body", 0.055, (1.25, 0.8, 0.9), (stx, sty, 0.43), (0, 0, 0.4), mat=mats["coral"], segments=14, rings=10),
+        create_sphere("MiniFish_Tail", 0.032, (0.9, 0.4, 1.1), (stx - 0.065, sty - 0.025, 0.43), (0, 0, 0.4), mat=mats["butter"], segments=10, rings=8),
+    ]
+    prop_fishbowl = join_objects(fishbowl_parts, "Prop_Fishbowl", pivot=(stx, sty, 0.292))
 
-    # Potted Lush Floor Plant in Back-Right Corner
-    prop_parts.append(create_cylinder("FloorPot", 0.185, 0.28, (1.42, 1.35, 0.14), mat=mats["coral"], vertices=24, bevel=0.028))
-    prop_parts.append(create_cylinder("FloorPotRim", 0.20, 0.065, (1.42, 1.35, 0.26), mat=mats["terracotta"], vertices=24, bevel=0.02))
+    # Potted Lush Floor Plant in Back-Right Corner (separate hoverable prop!)
+    floor_plant_parts = [
+        create_cylinder("FloorPot", 0.185, 0.28, (1.42, 1.35, 0.14), mat=mats["coral"], vertices=24, bevel=0.028),
+        create_cylinder("FloorPotRim", 0.20, 0.065, (1.42, 1.35, 0.26), mat=mats["terracotta"], vertices=24, bevel=0.02),
+    ]
     for l_i, (lx, ly, lz, rx, ry, rz) in enumerate([
         (1.42, 1.35, 0.47, 0.2, 0.2, 0.0),
         (1.29, 1.24, 0.42, 0.45, -0.25, 1.2),
@@ -993,8 +1009,9 @@ def build_cozy_room_v2():
         (1.51, 1.43, 0.44, -0.25, 0.4, -2.0),
         (1.42, 1.26, 0.56, 0.15, -0.15, 0.5),
     ]):
-        prop_parts.append(create_sphere(f"PlantLeaf_{l_i}", 0.145, (1.1, 0.78, 0.28), (lx, ly, lz), (rx, ry, rz),
-                                        mat=mats["leaf" if l_i % 2 == 0 else "leaf_dark"], segments=16, rings=10))
+        floor_plant_parts.append(create_sphere(f"PlantLeaf_{l_i}", 0.145, (1.1, 0.78, 0.28), (lx, ly, lz), (rx, ry, rz),
+                                               mat=mats["leaf" if l_i % 2 == 0 else "leaf_dark"], segments=16, rings=10))
+    prop_floor_plant = join_objects(floor_plant_parts, "Prop_FloorPlant", pivot=(1.42, 1.35, 0.0))
 
     # Overhead Draped Fairy String Lights
     w1, b1 = create_catenary_lights((-1.64, -0.88, 2.30), (-1.64, 1.56, 2.30), 0.22, 6, mats["oak_dark"], mats["string_bulb"])
@@ -1119,6 +1136,12 @@ def build_cozy_room_v2():
         prop_lamp,
         prop_coffee,
         prop_pet,
+        prop_headphones,
+        prop_clock,
+        prop_shelf_books,
+        prop_boba,
+        prop_fishbowl,
+        prop_floor_plant,
         *sign_objs,
     ]
     atlas_backdrop = [stage_backdrop]

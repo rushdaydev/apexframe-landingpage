@@ -20,16 +20,32 @@ import {
   type SavedOutfitColors,
 } from '@/lib/characterController';
 import {
+  DECORATIVE_PROP_IDS,
+  HOVER_MOTION_PROFILES,
+  isClickableHotspot,
+  resolveHoverCursor,
+  shouldShowHoverTooltip,
+  STAGE_HOTSPOT_IDS,
+} from '@/lib/cozyHoverMotion';
+import {
+  applyLookPhoneClearance,
   buildSocketPropInstance,
   COFFEE_MUG_GLB_URL,
   createFutonProp,
   createStoolProp,
+  DEFAULT_PROP_BINDINGS_CONFIG,
+  findHandLeftBone,
+  hasExistingHandProp,
+  loadPhoneClearanceConfig,
+  loadPropBindingsConfig,
   PHONE_GLB_URL,
+  resolveClearanceCharacterKey,
   resolveClipPropSpec,
 } from '@/lib/rigLabProps';
 import type {
   CharacterId,
   HotspotId,
+  HoverTargetId,
   RecolorSwatch,
   ThemeMood,
 } from '@/types/universe.types';
@@ -46,6 +62,7 @@ export type HoverTooltipState = {
 export type CozySceneCallbacks = {
   onProgress?: (progress01: number, label: string) => void;
   onHoverChange?: (hover: HoverTooltipState | null) => void;
+  onHoverTargetEnter?: (targetId: HoverTargetId) => void;
   onHotspotClick?: (hotspotId: HotspotId) => void;
   onReady?: () => void;
   onError?: (message: string) => void;
@@ -273,8 +290,8 @@ type ManagedCharacter = {
   floorPropsGroup: THREE.Group;
   stoolProp: THREE.Group;
   futonProp: THREE.Group;
-  phoneProp: THREE.Group;
-  coffeeProp: THREE.Group;
+  phoneProp: THREE.Group | null;
+  coffeeProp: THREE.Group | null;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
   currentAction: THREE.AnimationAction | null;
@@ -286,6 +303,12 @@ type ManagedCharacter = {
   targetPos: THREE.Vector3;
   targetRotY: number;
   targetOffsetY: number;
+};
+
+type RestTransform = {
+  pos: THREE.Vector3;
+  rot: THREE.Euler;
+  scale: THREE.Vector3;
 };
 
 type SteamPuff = {
@@ -400,10 +423,20 @@ export function mountCozyRoomScene(
   const stageUniforms = {
     nightMix: { value: 0 },
   };
-  const hotspotShaderMaterials = new Map<HotspotId, THREE.ShaderMaterial>();
-  const hotspotTargets = new Map<HotspotId, THREE.Object3D>();
-  const hotspotBaseScales = new Map<HotspotId, THREE.Vector3>();
+  const hoverShaderMaterials = new Map<HoverTargetId, THREE.ShaderMaterial>();
+  const hoverVisualTargets = new Map<HoverTargetId, THREE.Object3D>();
+  const hoverRestTransforms = new Map<HoverTargetId, RestTransform>();
   const raycastMeshes: THREE.Object3D[] = [];
+  const hitboxGroup = new THREE.Group();
+  hitboxGroup.name = 'Cozy_HoverHitboxes';
+  scene.add(hitboxGroup);
+  const hitboxMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    colorWrite: false,
+  });
+  ownedMaterials.add(hitboxMat);
   const characters = new Map<CharacterId, ManagedCharacter>();
 
   let labCenterPos = new THREE.Vector3(0.35, 0.028, 0.42);
@@ -419,7 +452,7 @@ export function mountCozyRoomScene(
   let frameId = 0;
   let lastNow = performance.now();
   let elapsedSec = 0;
-  let hoveredHotspot: HotspotId | null = null;
+  let hoveredTarget: HoverTargetId | null = null;
   let labActive = false;
   let activeCameraTween: gsap.core.Timeline | null = null;
 
@@ -454,15 +487,88 @@ export function mountCozyRoomScene(
       .to(controls.target, { x: target[0], y: target[1], z: target[2] }, 0);
   }
 
-  function findHotspotId(obj: THREE.Object3D | null): HotspotId | null {
+  function findHoverTargetId(obj: THREE.Object3D | null): HoverTargetId | null {
     let cur = obj;
     while (cur) {
-      if (cur.userData?.hotspotId) {
-        return cur.userData.hotspotId as HotspotId;
+      if (cur.userData?.hoverId) {
+        return cur.userData.hoverId as HoverTargetId;
       }
       cur = cur.parent;
     }
     return null;
+  }
+
+  function animateHoverTarget(id: HoverTargetId, isHovered: boolean) {
+    const obj = hoverVisualTargets.get(id);
+    const rest = hoverRestTransforms.get(id);
+    const profile = HOVER_MOTION_PROFILES[id];
+    const shaderMat = hoverShaderMaterials.get(id);
+
+    if (shaderMat) {
+      gsap.killTweensOf(shaderMat.uniforms.uHoverBoost);
+      if (prefersReducedMotion || isSoftwareGl) {
+        shaderMat.uniforms.uHoverBoost.value = isHovered ? profile.shaderBoost : 0;
+      } else {
+        gsap.to(shaderMat.uniforms.uHoverBoost, {
+          value: isHovered ? profile.shaderBoost : 0,
+          duration: isHovered ? 0.24 : 0.26,
+          ease: 'power2.out',
+        });
+      }
+    }
+
+    if (!obj || !rest) return;
+    if (prefersReducedMotion || isSoftwareGl) return;
+
+    const isCharacter = id.startsWith('Character_');
+    const duration = isHovered ? profile.inDuration : profile.outDuration;
+    const ease = isHovered ? profile.inEase : profile.outEase;
+
+    gsap.killTweensOf(obj.scale);
+    const targetScale = isHovered ? profile.scale : 1;
+    gsap.to(obj.scale, {
+      x: rest.scale.x * targetScale,
+      y: rest.scale.y * targetScale,
+      z: rest.scale.z * targetScale,
+      duration,
+      ease,
+    });
+
+    // Characters move dynamically between desk/rug/futon, so only scale them gently
+    if (isCharacter) return;
+
+    gsap.killTweensOf(obj.position);
+    gsap.killTweensOf(obj.rotation);
+    gsap.to(obj.position, {
+      x: rest.pos.x,
+      y: rest.pos.y + (isHovered ? profile.liftY : 0),
+      z: rest.pos.z,
+      duration,
+      ease,
+    });
+    gsap.to(obj.rotation, {
+      x: rest.rot.x + (isHovered ? profile.rotX : 0),
+      y: rest.rot.y + (isHovered ? profile.rotY : 0),
+      z: rest.rot.z + (isHovered ? profile.rotZ : 0),
+      duration,
+      ease,
+    });
+  }
+
+  function setHoveredTarget(nextId: HoverTargetId | null) {
+    if (nextId === hoveredTarget) return;
+    const prevId = hoveredTarget;
+    hoveredTarget = nextId;
+    if (prevId) {
+      animateHoverTarget(prevId, false);
+    }
+    if (nextId) {
+      animateHoverTarget(nextId, true);
+      callbacks.onHoverTargetEnter?.(nextId);
+    }
+    if (isSoftwareGl) {
+      renderer.render(scene, camera);
+    }
   }
 
   function updatePointerNdc(clientX: number, clientY: number) {
@@ -477,19 +583,22 @@ export function mountCozyRoomScene(
     if (raycastMeshes.length === 0) return null;
     raycaster.setFromCamera(pointerNdc, camera);
     const hits = raycaster.intersectObjects(raycastMeshes, true);
-    const hitId = hits.length > 0 ? findHotspotId(hits[0].object) : null;
+    const hitId = hits.length > 0 ? findHoverTargetId(hits[0].object) : null;
     return { hitId, x: local.x, y: local.y };
   }
 
   const onPointerMove = (e: PointerEvent) => {
     const result = performRaycast(e.clientX, e.clientY);
     const nextId = result?.hitId ?? null;
-    renderer.domElement.style.cursor = nextId ? 'pointer' : 'grab';
+    renderer.domElement.style.cursor = resolveHoverCursor(nextId);
+    setHoveredTarget(nextId);
 
-    if (nextId !== hoveredHotspot) {
-      hoveredHotspot = nextId;
-    }
-    if (nextId && result) {
+    if (
+      nextId &&
+      result &&
+      isClickableHotspot(nextId) &&
+      shouldShowHoverTooltip(nextId, labActive)
+    ) {
       callbacks.onHoverChange?.({
         hotspotId: nextId,
         label: HOTSPOT_CONFIG[nextId].tooltip,
@@ -502,7 +611,7 @@ export function mountCozyRoomScene(
   };
 
   const onPointerLeave = () => {
-    hoveredHotspot = null;
+    setHoveredTarget(null);
     renderer.domElement.style.cursor = 'grab';
     callbacks.onHoverChange?.(null);
   };
@@ -521,7 +630,7 @@ export function mountCozyRoomScene(
     if (dist > 7) return;
 
     const result = performRaycast(e.clientX, e.clientY);
-    if (result?.hitId) {
+    if (result?.hitId && isClickableHotspot(result.hitId)) {
       callbacks.onHotspotClick?.(result.hitId);
     }
   };
@@ -546,19 +655,28 @@ export function mountCozyRoomScene(
   });
   resizeObserver.observe(container);
 
-  function setLabPropVisible(prop: THREE.Group, visible: boolean) {
+  function setLabPropVisible(
+    prop: THREE.Group | null,
+    visible: boolean,
+    instant = false
+  ) {
+    if (!prop) return;
+    const targetScale = (prop.userData.targetScale as [number, number, number] | undefined) ?? [
+      1, 1, 1,
+    ];
     gsap.killTweensOf(prop.scale);
     if (visible) {
       prop.visible = true;
-      if (prefersReducedMotion || isSoftwareGl) {
-        prop.scale.setScalar(1);
+      if (instant || prefersReducedMotion || isSoftwareGl) {
+        prop.scale.set(targetScale[0], targetScale[1], targetScale[2]);
         return;
       }
+      prop.scale.setScalar(0.001);
       gsap.to(prop.scale, {
-        x: 1,
-        y: 1,
-        z: 1,
-        duration: 0.42,
+        x: targetScale[0],
+        y: targetScale[1],
+        z: targetScale[2],
+        duration: 0.36,
         ease: 'back.out(1.85)',
       });
       return;
@@ -568,16 +686,16 @@ export function mountCozyRoomScene(
       prop.scale.setScalar(0.001);
       return;
     }
-    if (prefersReducedMotion || isSoftwareGl) {
-      prop.scale.setScalar(0.001);
+    if (instant || prefersReducedMotion || isSoftwareGl) {
       prop.visible = false;
+      prop.scale.set(targetScale[0], targetScale[1], targetScale[2]);
       return;
     }
     gsap.to(prop.scale, {
       x: 0.001,
       y: 0.001,
       z: 0.001,
-      duration: 0.28,
+      duration: 0.22,
       ease: 'back.in(1.8)',
       onComplete: () => {
         prop.visible = false;
@@ -589,9 +707,13 @@ export function mountCozyRoomScene(
     const spec = resolveClipPropSpec(clipName);
     setLabPropVisible(char.stoolProp, spec.floorProp === 'stool');
     setLabPropVisible(char.futonProp, spec.floorProp === 'futon');
-    setLabPropVisible(char.phoneProp, spec.handProp === 'phone');
-    setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee');
-    applyPropHandMorph(char.model, spec.handMorph, 1.0);
+    // Hand props follow prop-bindings.json Rule 2 & 3: crisp visibility tied strictly
+    // to active clip while letting each clip's own baked Hand_Phone / Hand_Grip morph play.
+    setLabPropVisible(char.phoneProp, spec.handProp === 'phone', true);
+    setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee', true);
+    if (!spec.handMorph) {
+      applyPropHandMorph(char.model, null, 0);
+    }
     char.shadowDisc.visible = spec.floorProp === 'none';
   }
 
@@ -738,32 +860,6 @@ export function mountCozyRoomScene(
         const pulse = 0.28 + 0.62 * Math.abs(Math.sin(elapsedSec * 7.5));
         applySyncedExpression(char.model, 'Talk_Open', pulse);
       }
-
-      const activePropSpec = resolveClipPropSpec(char.currentClipName);
-      if (activePropSpec.handMorph) {
-        applyPropHandMorph(char.model, activePropSpec.handMorph, 1.0);
-      }
-    }
-
-    // Hover spring & warm shader highlight on clickable 3D objects
-    for (const [id, obj] of hotspotTargets.entries()) {
-      const base = hotspotBaseScales.get(id);
-      const isHovered = hoveredHotspot === id;
-      if (base && !id.startsWith('Character_')) {
-        const targetMult = isHovered ? 1.055 : 1.0;
-        obj.scale.x = THREE.MathUtils.damp(obj.scale.x, base.x * targetMult, 12, dt);
-        obj.scale.y = THREE.MathUtils.damp(obj.scale.y, base.y * targetMult, 12, dt);
-        obj.scale.z = THREE.MathUtils.damp(obj.scale.z, base.z * targetMult, 12, dt);
-      }
-      const shaderMat = hotspotShaderMaterials.get(id);
-      if (shaderMat) {
-        shaderMat.uniforms.uHoverBoost.value = THREE.MathUtils.damp(
-          shaderMat.uniforms.uHoverBoost.value,
-          isHovered ? 1.0 : 0.0,
-          10,
-          dt
-        );
-      }
     }
 
     // Coffee steam wisps
@@ -804,7 +900,7 @@ export function mountCozyRoomScene(
   const gltfLoader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
 
-  const totalSteps = 11;
+  const totalSteps = 13;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -851,12 +947,20 @@ export function mountCozyRoomScene(
       return g;
     }),
     loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
-      reportStep('Loading Blender clay smartphone...');
+      reportStep('Loading custom clay smartphone...');
       return g;
     }),
     loadGltf(gltfLoader, COFFEE_MUG_GLB_URL).then((g) => {
-      reportStep('Loading Blender clay coffee mug...');
+      reportStep('Loading custom clay coffee mug...');
       return g;
+    }),
+    loadPropBindingsConfig().then((res) => {
+      reportStep('Calibrating Hand.L prop sockets...');
+      return res.data ?? DEFAULT_PROP_BINDINGS_CONFIG;
+    }),
+    loadPhoneClearanceConfig().then((res) => {
+      reportStep('Applying Lila Look_Phone clearance...');
+      return res.data;
     }),
   ])
     .then(([
@@ -871,6 +975,8 @@ export function mountCozyRoomScene(
       lilaGltf,
       phoneGltf,
       mugGltf,
+      propBindings,
+      phoneClearance,
     ]) => {
       if (disposed) {
         roomDayTex.dispose();
@@ -891,15 +997,11 @@ export function mountCozyRoomScene(
 
       const stageRoot = stageGltf.scene;
       scene.add(stageRoot);
+      stageRoot.updateMatrixWorld(true);
 
-      const interactiveStageNames = new Set<HotspotId>([
-        'Sign_Packs',
-        'Sign_Cast',
-        'Sign_Free',
-        'Sign_Studio',
-        'Prop_PetCorner',
-        'Prop_DeskLamp',
-        'Prop_CoffeeMug',
+      const hoverableStageNames = new Set<HoverTargetId>([
+        ...STAGE_HOTSPOT_IDS,
+        ...DECORATIVE_PROP_IDS,
       ]);
 
       const makeBakedMat = (dayMap: THREE.Texture, nightMap: THREE.Texture) => {
@@ -969,26 +1071,59 @@ export function mountCozyRoomScene(
           return;
         }
 
-        const isInteractive = interactiveStageNames.has(node.name as HotspotId);
-        if (isInteractive) {
-          const hotspotId = node.name as HotspotId;
-          node.userData.hotspotId = hotspotId;
-          hotspotTargets.set(hotspotId, node);
-          hotspotBaseScales.set(hotspotId, node.scale.clone());
-          raycastMeshes.push(node);
+        const isHoverableProp = hoverableStageNames.has(
+          node.name as HoverTargetId
+        );
+        if (isHoverableProp) {
+          const hoverId = node.name as HoverTargetId;
+          const profile = HOVER_MOTION_PROFILES[hoverId];
+          node.userData.hoverId = hoverId;
+          hoverVisualTargets.set(hoverId, node);
+          hoverRestTransforms.set(hoverId, {
+            pos: node.position.clone(),
+            rot: node.rotation.clone(),
+            scale: node.scale.clone(),
+          });
 
           const interactiveMat = makeBakedMat(propsDayTex, propsNightTex);
-          hotspotShaderMaterials.set(hotspotId, interactiveMat);
+          hoverShaderMaterials.set(hoverId, interactiveMat);
 
           node.traverse((child) => {
             if (child instanceof THREE.Mesh) {
-              child.userData.hotspotId = hotspotId;
+              child.userData.hoverId = hoverId;
               child.material = interactiveMat;
             }
           });
 
-          if (hotspotId === 'Prop_CoffeeMug') {
-            node.updateMatrixWorld(true);
+          // Build a static invisible bounding-box hitbox at rest transform so
+          // snappy GSAP scale/tilt/hop never pulls the prop out from under the cursor!
+          node.updateMatrixWorld(true);
+          const restBox = new THREE.Box3().setFromObject(node);
+          if (!restBox.isEmpty()) {
+            const pad = profile.hitboxPad;
+            restBox.expandByScalar(pad);
+            const size = new THREE.Vector3();
+            const center = new THREE.Vector3();
+            restBox.getSize(size);
+            restBox.getCenter(center);
+
+            const hitGeo = new THREE.BoxGeometry(
+              Math.max(size.x, 0.08),
+              Math.max(size.y, 0.08),
+              Math.max(size.z, 0.08)
+            );
+            ownedGeometries.add(hitGeo);
+            const hitbox = new THREE.Mesh(hitGeo, hitboxMat);
+            hitbox.name = `Hitbox_${hoverId}`;
+            hitbox.position.copy(center);
+            hitbox.userData.hoverId = hoverId;
+            hitboxGroup.add(hitbox);
+            raycastMeshes.push(hitbox);
+          } else {
+            raycastMeshes.push(node);
+          }
+
+          if (hoverId === 'Prop_CoffeeMug') {
             const mugBox = new THREE.Box3().setFromObject(node);
             coffeeOrigin = new THREE.Vector3(
               (mugBox.min.x + mugBox.max.x) / 2,
@@ -999,7 +1134,7 @@ export function mountCozyRoomScene(
           return;
         }
 
-        if (node instanceof THREE.Mesh && !node.userData.hotspotId) {
+        if (node instanceof THREE.Mesh && !node.userData.hoverId) {
           node.material = resolveStaticAtlasMat(node);
         }
       });
@@ -1016,12 +1151,12 @@ export function mountCozyRoomScene(
         holder.name = hotspotId;
         holder.position.copy(homePos);
         holder.rotation.y = homeRotY;
-        holder.userData.hotspotId = hotspotId;
+        holder.userData.hoverId = hotspotId;
 
         const model = gltf.scene;
         adaptCharacterMaterials(model, ownedMaterials, characterMaterials);
         model.traverse((child) => {
-          child.userData.hotspotId = hotspotId;
+          child.userData.hoverId = hotspotId;
         });
 
         // Subtle grounded contact shadow disc underneath character
@@ -1061,37 +1196,50 @@ export function mountCozyRoomScene(
         floorPropsGroup.add(stoolProp, futonProp);
         scene.add(floorPropsGroup);
 
-        // Hand-socket Blender GLB props parented directly to Hand.L bone with exact glTF socket transforms
-        let handLeftSocket: THREE.Object3D | null = null;
-        model.traverse((obj) => {
-          if (!handLeftSocket && /^hand[._]?l$/i.test(obj.name)) {
-            handLeftSocket = obj;
-          }
-        });
-        const phoneProp = buildSocketPropInstance(
-          phoneGltf.scene,
-          'phone',
-          ownedMaterials,
-          characterMaterials
-        );
-        const coffeeProp = buildSocketPropInstance(
-          mugGltf.scene,
-          'coffee',
-          ownedMaterials,
-          characterMaterials
-        );
+        // Hand-socket Blender GLB props parented directly to Hand.L bone via prop-bindings.json
+        const handLeftSocket = findHandLeftBone(model, propBindings.boneNames);
         const socketTarget: THREE.Object3D = handLeftSocket ?? holder;
-        socketTarget.add(phoneProp, coffeeProp);
 
-        hotspotTargets.set(hotspotId, holder);
-        hotspotBaseScales.set(hotspotId, holder.scale.clone());
+        const phoneProp = hasExistingHandProp(model, 'phone')
+          ? null
+          : buildSocketPropInstance(
+              phoneGltf.scene,
+              'phone',
+              ownedMaterials,
+              characterMaterials,
+              propBindings.transforms.phone
+            );
+        const coffeeProp = hasExistingHandProp(model, 'coffee')
+          ? null
+          : buildSocketPropInstance(
+              mugGltf.scene,
+              'coffee',
+              ownedMaterials,
+              characterMaterials,
+              propBindings.transforms.coffee
+            );
+        if (phoneProp) socketTarget.add(phoneProp);
+        if (coffeeProp) socketTarget.add(coffeeProp);
+
+        hoverVisualTargets.set(hotspotId, holder);
+        hoverRestTransforms.set(hotspotId, {
+          pos: holder.position.clone(),
+          rot: holder.rotation.clone(),
+          scale: holder.scale.clone(),
+        });
         raycastMeshes.push(holder);
 
         const mixer = new THREE.AnimationMixer(model);
+        const clearanceKey = resolveClearanceCharacterKey(id);
         const clips = new Map<string, THREE.AnimationClip>();
         for (const rawClip of gltf.animations) {
-          const cleanClip = sanitizeRootMotionClip(rawClip);
-          clips.set(cleanClip.name, cleanClip);
+          const rootClean = sanitizeRootMotionClip(rawClip);
+          const finalClip = applyLookPhoneClearance(
+            rootClean,
+            clearanceKey,
+            phoneClearance
+          );
+          clips.set(finalClip.name, finalClip);
         }
 
         return {
@@ -1424,6 +1572,14 @@ export function mountCozyRoomScene(
       disposed = true;
       stopCameraTween();
       cancelAnimationFrame(frameId);
+      for (const obj of hoverVisualTargets.values()) {
+        gsap.killTweensOf(obj.scale);
+        gsap.killTweensOf(obj.position);
+        gsap.killTweensOf(obj.rotation);
+      }
+      for (const mat of hoverShaderMaterials.values()) {
+        gsap.killTweensOf(mat.uniforms.uHoverBoost);
+      }
       resizeObserver.disconnect();
       controls.removeEventListener('start', stopCameraTween);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);

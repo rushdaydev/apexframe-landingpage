@@ -146,12 +146,11 @@ export default function App() {
   );
 
   const handleHoverChange = useCallback((next: HoverTooltipState | null) => {
-    setHoverTooltip((prev) => {
-      if (next && prev?.hotspotId !== next.hotspotId) {
-        audioRef.current?.playHover();
-      }
-      return next;
-    });
+    setHoverTooltip(next);
+  }, []);
+
+  const handleHoverTargetEnter = useCallback(() => {
+    audioRef.current?.playHover();
   }, []);
 
   const handleHotspotClick = useCallback(
@@ -235,6 +234,7 @@ export default function App() {
           setLoadLabel(label);
         }}
         onHoverChange={handleHoverChange}
+        onHoverTargetEnter={handleHoverTargetEnter}
         onHotspotClick={handleHotspotClick}
         onReady={() => setSceneReady(true)}
         onError={(msg) => setLoadError(msg)}

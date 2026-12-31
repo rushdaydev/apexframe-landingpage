@@ -4,13 +4,14 @@ import {
   type CozySceneApi,
   type HoverTooltipState,
 } from '@/lib/cozyScene';
-import type { HotspotId } from '@/types/universe.types';
+import type { HotspotId, HoverTargetId } from '@/types/universe.types';
 
 type RoomViewportProps = {
   hoverTooltip: HoverTooltipState | null;
   onSceneReadyApi: (api: CozySceneApi | null) => void;
   onProgress: (progress01: number, label: string) => void;
   onHoverChange: (hover: HoverTooltipState | null) => void;
+  onHoverTargetEnter?: (targetId: HoverTargetId) => void;
   onHotspotClick: (hotspotId: HotspotId) => void;
   onReady: () => void;
   onError: (message: string) => void;
@@ -21,6 +22,7 @@ export function RoomViewport({
   onSceneReadyApi,
   onProgress,
   onHoverChange,
+  onHoverTargetEnter,
   onHotspotClick,
   onReady,
   onError,
@@ -30,6 +32,7 @@ export function RoomViewport({
   const callbacksRef = useRef({
     onProgress,
     onHoverChange,
+    onHoverTargetEnter,
     onHotspotClick,
     onReady,
     onError,
@@ -37,6 +40,7 @@ export function RoomViewport({
   callbacksRef.current = {
     onProgress,
     onHoverChange,
+    onHoverTargetEnter,
     onHotspotClick,
     onReady,
     onError,
@@ -49,6 +53,7 @@ export function RoomViewport({
     const api = mountCozyRoomScene(container, {
       onProgress: (p, label) => callbacksRef.current.onProgress(p, label),
       onHoverChange: (hover) => callbacksRef.current.onHoverChange(hover),
+      onHoverTargetEnter: (id) => callbacksRef.current.onHoverTargetEnter?.(id),
       onHotspotClick: (id) => callbacksRef.current.onHotspotClick(id),
       onReady: () => callbacksRef.current.onReady(),
       onError: (msg) => callbacksRef.current.onError(msg),

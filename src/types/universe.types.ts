@@ -15,6 +15,17 @@ export type HotspotId =
   | 'Character_Raka'
   | 'Character_Lila';
 
+export type DecorativePropId =
+  | 'Prop_Headphones'
+  | 'Prop_WallClock'
+  | 'Prop_ShelfBooks'
+  | 'Prop_BobaCup'
+  | 'Prop_Fishbowl'
+  | 'Prop_FloorPlant'
+  | 'Prop_DeskChair';
+
+export type HoverTargetId = HotspotId | DecorativePropId;
+
 export type HotspotAction =
   | { kind: 'modal'; modal: ModalId; section?: 'vol1' | 'vol2' }
   | { kind: 'character'; characterId: CharacterId }
