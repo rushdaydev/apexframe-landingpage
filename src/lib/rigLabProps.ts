@@ -218,25 +218,25 @@ export function createFutonProp(
     roughness: 0.94,
   });
 
-  // Main rounded futon pad (width 0.78 m, height 0.10 m, length 1.38 m, centered z = +0.12)
-  const padGeo = new THREE.BoxGeometry(0.76, 0.095, 1.34);
+  // Main rounded futon pad (width 0.78 m, height 0.10 m, length 1.46 m, centered z = +0.06)
+  const padGeo = new THREE.BoxGeometry(0.76, 0.095, 1.46);
   ownedGeometries.add(padGeo);
   const pad = new THREE.Mesh(padGeo, mattressMat);
-  pad.position.set(0, 0.05, 0.12);
+  pad.position.set(0, 0.05, 0.06);
   group.add(pad);
 
   // Soft rounded side bolsters for pillowy clay silhouette
-  const sideGeo = new THREE.CapsuleGeometry(0.048, 1.24, 6, 12);
+  const sideGeo = new THREE.CapsuleGeometry(0.048, 1.36, 6, 12);
   ownedGeometries.add(sideGeo);
   for (const sx of [-0.38, 0.38]) {
     const side = new THREE.Mesh(sideGeo, mattressMat);
     side.rotation.x = Math.PI / 2;
-    side.position.set(sx, 0.05, 0.12);
+    side.position.set(sx, 0.05, 0.06);
     group.add(side);
   }
   const endGeo = new THREE.CapsuleGeometry(0.048, 0.68, 6, 12);
   ownedGeometries.add(endGeo);
-  for (const sz of [-0.55, 0.79]) {
+  for (const sz of [-0.67, 0.79]) {
     const end = new THREE.Mesh(endGeo, mattressMat);
     end.rotation.z = Math.PI / 2;
     end.position.set(0, 0.05, sz);
@@ -250,16 +250,17 @@ export function createFutonProp(
   quilt.position.set(0, 0.088, 0.58);
   group.add(quilt);
 
-  // Plush rounded lavender pillow cradled under character's head (z = -0.26)
-  const pillowGeo = new THREE.SphereGeometry(0.14, 20, 14);
+  // Big plush tilted lavender pillow calibrated to cradle the raised Sleep_LieDown head (Y=0.258..0.34, Z=-0.62..-0.14)
+  const pillowGeo = new THREE.SphereGeometry(0.18, 24, 16);
   ownedGeometries.add(pillowGeo);
   const pillow = new THREE.Mesh(pillowGeo, pillowMat);
-  pillow.scale.set(1.7, 0.42, 1.05);
-  pillow.position.set(0, 0.115, -0.26);
+  pillow.scale.set(1.95, 0.84, 1.38);
+  pillow.position.set(0, 0.195, -0.39);
+  pillow.rotation.x = 0.2;
   group.add(pillow);
 
   // Soft contact shadow underneath futon
-  const shadowGeo = new THREE.PlaneGeometry(1.18, 1.78);
+  const shadowGeo = new THREE.PlaneGeometry(1.18, 1.9);
   ownedGeometries.add(shadowGeo);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
@@ -270,7 +271,7 @@ export function createFutonProp(
   ownedMaterials.add(shadowMat);
   const shadow = new THREE.Mesh(shadowGeo, shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, 0.004, 0.12);
+  shadow.position.set(0, 0.004, 0.06);
   group.add(shadow);
 
   group.visible = false;

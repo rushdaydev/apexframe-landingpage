@@ -661,11 +661,13 @@ export function mountCozyRoomScene(
     if (needsLabCenterStaging(characterId, clipName)) {
       lila.targetPos.copy(labCenterPos);
       lila.targetRotY = Math.PI * 0.22;
-      // Politely step Raka slightly to the side while Lila tests front-rug clips
+      // Politely step Raka slightly to the side (extra clearance when Lila lays out the futon)
+      const sideOffsetX = spec.floorProp === 'futon' ? 0.85 : 0.65;
+      const sideOffsetZ = spec.floorProp === 'futon' ? 0.15 : 0.32;
       raka.targetPos.set(
-        raka.homePos.x + 0.65,
+        raka.homePos.x + sideOffsetX,
         raka.homePos.y,
-        raka.homePos.z + 0.32
+        raka.homePos.z + sideOffsetZ
       );
       raka.targetRotY = Math.PI * 0.1;
       return;
