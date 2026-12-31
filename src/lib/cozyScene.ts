@@ -922,11 +922,16 @@ export function mountCozyRoomScene(
         };
       };
 
-      // Lila sits on chair facing -X desk (glTF characters face +Z -> rotate -PI/2 to face -X)
+      // Lila sits on the desk chair facing -X desk (nudged -0.055m forward so shoes clear cushion edge)
+      const lilaHome = new THREE.Vector3(
+        spotLila.x - 0.055,
+        spotLila.y,
+        spotLila.z
+      );
       const lilaChar = setupCharacter(
         'lila',
         lilaGltf,
-        spotLila,
+        lilaHome,
         -Math.PI / 2,
         'Character_Lila'
       );
@@ -948,6 +953,8 @@ export function mountCozyRoomScene(
       characters.set('raka', rakaChar);
 
       playClipInternal(lilaChar, 'Sit_Type', 0, false);
+      // Apply initial seated offset immediately so Lila starts seated flush on frame 0
+      lilaChar.holder.position.y = lilaChar.homePos.y + lilaChar.targetOffsetY;
       applySyncedExpression(lilaChar.model, 'Smile_Happy', 0.45);
       lilaChar.activeExpression = 'Smile_Happy';
 
@@ -1183,7 +1190,6 @@ export function mountCozyRoomScene(
       if (lila) {
         lila.targetPos.copy(lila.homePos);
         lila.targetRotY = lila.homeRotY;
-        lila.targetOffsetY = 0;
         playClipInternal(lila, 'Sit_Type', 0.3, false);
       }
       if (raka) {

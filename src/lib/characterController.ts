@@ -150,12 +150,20 @@ export function restoreOriginalOutfit(
 }
 
 /**
- * Sleep_LieDown elevates hips to bed height (~0.608 m). Lower it onto the
- * pastel floor rug so the preview rests naturally without hovering mid-air.
+ * Normalizes vertical grounding for clips authored at elevated furniture heights:
+ * - Sleep_LieDown elevates hips to bed height (~0.608 m) -> lower onto pastel rug.
+ * - Sit_Type elevates pelvis ~0.135 m higher than our desk chair cushion top (0.457 m).
+ * - Sit_Idle / Sit_Talk sit ~0.025 m above the cushion top.
  */
 export function computeClipGroundOffsetY(clipName: string): number {
   if (clipName === 'Sleep_LieDown') {
     return -0.44;
+  }
+  if (clipName === 'Sit_Type') {
+    return -0.135;
+  }
+  if (clipName === 'Sit_Idle' || clipName === 'Sit_Talk') {
+    return -0.025;
   }
   return 0;
 }

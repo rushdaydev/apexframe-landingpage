@@ -86,9 +86,11 @@ test('applyOutfitSwatch recolors MAT_Sweater and MAT_Rib and restores cleanly', 
   assert.equal(`#${ribMat.color.getHexString()}`, '#953221');
 });
 
-test('computeClipGroundOffsetY lowers Sleep_LieDown and keeps upright clips grounded at 0', () => {
+test('computeClipGroundOffsetY grounds Sleep_LieDown and seated clips cleanly while keeping Idle at 0', () => {
   assert.equal(computeClipGroundOffsetY('Idle'), 0);
-  assert.equal(computeClipGroundOffsetY('Sit_Type'), 0);
+  assert.equal(computeClipGroundOffsetY('Sit_Type'), -0.135);
+  assert.equal(computeClipGroundOffsetY('Sit_Idle'), -0.025);
+  assert.equal(computeClipGroundOffsetY('Sit_Talk'), -0.025);
   assert.ok(computeClipGroundOffsetY('Sleep_LieDown') < -0.35);
 });
 
