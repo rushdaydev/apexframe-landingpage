@@ -49,8 +49,16 @@ export function TopBarControls({
           type="button"
           onClick={onToggleSound}
           aria-pressed={soundEnabled}
-          aria-label={soundEnabled ? 'Mute cozy sound effects' : 'Enable cozy sound effects'}
-          title={soundEnabled ? 'Sound On' : 'Sound Off'}
+          aria-label={
+            soundEnabled
+              ? 'Mute cozy background music and sound effects'
+              : 'Play cozy background music and sound effects'
+          }
+          title={
+            soundEnabled
+              ? `Cozy BGM On (${mood === 'night' ? 'Night' : 'Day'} Theme)`
+              : 'Play Cozy BGM'
+          }
           className="cozy-hud-pill cozy-tactile-btn flex size-11 cursor-pointer items-center justify-center rounded-2xl text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {soundEnabled ? (

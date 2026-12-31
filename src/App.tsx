@@ -75,6 +75,7 @@ export default function App() {
       root.classList.remove('dark');
     }
     sceneApiRef.current?.setMood(mood);
+    audioRef.current?.setMood(mood);
   }, [mood]);
 
   const handleSceneReadyApi = useCallback((api: CozySceneApi | null) => {
