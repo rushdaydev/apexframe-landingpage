@@ -9,6 +9,10 @@ import { RoomViewport } from '@/components/universe/RoomViewport';
 import { StudioModal } from '@/components/universe/StudioModal';
 import { TopBarControls } from '@/components/universe/TopBarControls';
 import { resolveHotspotAction } from '@/data/cozyCatalog';
+import {
+  DEFAULT_CHARACTER_CLIPS,
+  resolveInactiveCharacterReset,
+} from '@/lib/characterController';
 import { CozyAudioEngine } from '@/lib/cozyAudio';
 import type { CozySceneApi, HoverTooltipState } from '@/lib/cozyScene';
 import type {
@@ -91,6 +95,7 @@ export default function App() {
     audioRef.current?.playChime('click');
     if (labOpen) {
       setLabOpen(false);
+      setCharClips({ ...DEFAULT_CHARACTER_CLIPS });
       sceneApiRef.current?.exitCharacterLab();
       return;
     }
@@ -99,8 +104,11 @@ export default function App() {
 
   const handleOpenLabFor = useCallback((characterId: CharacterId) => {
     audioRef.current?.playChime('open');
+    const { inactiveId, defaultClip } =
+      resolveInactiveCharacterReset(characterId);
     setActiveModal(null);
     setActiveCharacter(characterId);
+    setCharClips((prev) => ({ ...prev, [inactiveId]: defaultClip }));
     setLabOpen(true);
     sceneApiRef.current?.enterCharacterLab(characterId);
   }, []);
@@ -108,6 +116,7 @@ export default function App() {
   const handleCloseLab = useCallback(() => {
     audioRef.current?.playChime('click');
     setLabOpen(false);
+    setCharClips({ ...DEFAULT_CHARACTER_CLIPS });
     sceneApiRef.current?.exitCharacterLab();
   }, []);
 
@@ -124,6 +133,7 @@ export default function App() {
       audioRef.current?.playChime('open');
       if (labOpen) {
         setLabOpen(false);
+        setCharClips({ ...DEFAULT_CHARACTER_CLIPS });
         sceneApiRef.current?.exitCharacterLab();
       }
       if (modal === 'packs') {
@@ -171,7 +181,10 @@ export default function App() {
 
   const handleSelectLabCharacter = useCallback((characterId: CharacterId) => {
     audioRef.current?.playChime('click');
+    const { inactiveId, defaultClip } =
+      resolveInactiveCharacterReset(characterId);
     setActiveCharacter(characterId);
+    setCharClips((prev) => ({ ...prev, [inactiveId]: defaultClip }));
     sceneApiRef.current?.enterCharacterLab(characterId);
   }, []);
 

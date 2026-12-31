@@ -6,6 +6,7 @@ import {
   applySyncedExpression,
   computeClipGroundOffsetY,
   needsLabCenterStaging,
+  resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
 } from './characterController';
@@ -101,4 +102,15 @@ test('needsLabCenterStaging moves Lila to open rug for non-seated clips only', (
   assert.equal(needsLabCenterStaging('lila', 'Wave'), true);
   assert.equal(needsLabCenterStaging('lila', 'Sleep_LieDown'), true);
   assert.equal(needsLabCenterStaging('raka', 'Wave'), false);
+});
+
+test('resolveInactiveCharacterReset returns Lila to Sit_Type when switching to Raka and vice versa', () => {
+  assert.deepEqual(resolveInactiveCharacterReset('raka'), {
+    inactiveId: 'lila',
+    defaultClip: 'Sit_Type',
+  });
+  assert.deepEqual(resolveInactiveCharacterReset('lila'), {
+    inactiveId: 'raka',
+    defaultClip: 'Idle',
+  });
 });

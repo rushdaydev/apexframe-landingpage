@@ -13,6 +13,7 @@ import {
   captureOriginalOutfit,
   computeClipGroundOffsetY,
   needsLabCenterStaging,
+  resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
   type SavedOutfitColors,
@@ -1169,6 +1170,19 @@ export function mountCozyRoomScene(
 
     enterCharacterLab(characterId: CharacterId) {
       labActive = true;
+      // Reset the inactive character back to their resting clip & home anchor
+      // (e.g., switching back to Raka returns Lila seated cleanly in Sit_Type)
+      const { inactiveId, defaultClip } =
+        resolveInactiveCharacterReset(characterId);
+      const inactiveChar = characters.get(inactiveId);
+      if (inactiveChar) {
+        inactiveChar.targetPos.copy(inactiveChar.homePos);
+        inactiveChar.targetRotY = inactiveChar.homeRotY;
+        if (inactiveChar.currentClipName !== defaultClip) {
+          playClipInternal(inactiveChar, defaultClip, 0.28, false);
+        }
+      }
+
       const char = characters.get(characterId);
       if (char) {
         updateStagingForCharacter(characterId, char.currentClipName);

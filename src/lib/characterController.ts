@@ -168,6 +168,27 @@ export function computeClipGroundOffsetY(clipName: string): number {
   return 0;
 }
 
+export const DEFAULT_CHARACTER_CLIPS: Record<CharacterId, string> = {
+  raka: 'Idle',
+  lila: 'Sit_Type',
+};
+
+/**
+ * Returns the inactive character and its resting default clip whenever focus
+ * switches inside the Live Rig Lab so Lila never slides back into her desk
+ * chair while stuck in a standing animation.
+ */
+export function resolveInactiveCharacterReset(activeCharacter: CharacterId): {
+  inactiveId: CharacterId;
+  defaultClip: string;
+} {
+  const inactiveId: CharacterId = activeCharacter === 'raka' ? 'lila' : 'raka';
+  return {
+    inactiveId,
+    defaultClip: DEFAULT_CHARACTER_CLIPS[inactiveId],
+  };
+}
+
 /**
  * Lila sits cleanly at the desk chair for seated clips; any standing or lying
  * clip transitions her onto the open front rug so she never clips the desk.
