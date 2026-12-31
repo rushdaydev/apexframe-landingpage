@@ -750,24 +750,24 @@ export function mountCozyRoomScene(
         char.holder.worldToLocal(palmPos);
 
         if (char.phoneProp.visible) {
-          // Nestled squarely inside cupped Hand_Phone palm, screen tilted back ~28 deg toward eyes
+          // Nestled squarely inside cupped Hand_Phone palm with clean nose/chin clearance during head nod
           char.phoneProp.position.set(
             palmPos.x - 0.006,
-            palmPos.y + 0.024,
-            palmPos.z + 0.012
+            palmPos.y + 0.012,
+            palmPos.z + 0.026
           );
-          char.phoneProp.rotation.set(-0.48, -0.14, 0.05);
+          char.phoneProp.rotation.set(-0.46, -0.14, 0.05);
         }
 
         if (char.coffeeProp.visible) {
-          // Nestled directly inside curled Hand_Grip hand; gently tilts toward lips at top of sip
+          // Nestled inside curled Hand_Grip hand; rim meets lower lip cleanly without grazing nose
           const sipLift = THREE.MathUtils.clamp((palmPos.y - 0.8) / 0.14, 0, 1);
           char.coffeeProp.position.set(
             palmPos.x - 0.018,
-            palmPos.y + 0.01,
-            palmPos.z - 0.004
+            palmPos.y - 0.008,
+            palmPos.z + 0.008
           );
-          char.coffeeProp.rotation.set(sipLift * 0.22, -0.18, 0.02);
+          char.coffeeProp.rotation.set(sipLift * 0.2, -0.18, 0.02);
         }
       }
     }
