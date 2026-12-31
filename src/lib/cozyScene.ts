@@ -28,6 +28,11 @@ import {
   STAGE_HOTSPOT_IDS,
 } from '@/lib/cozyHoverMotion';
 import {
+  resolvePcFanSpec,
+  stepSpinningPcFans,
+  type SpinningPcFan,
+} from '@/lib/cozyPcFans';
+import {
   applyLookPhoneClearance,
   buildSocketPropInstance,
   COFFEE_MUG_GLB_URL,
@@ -446,6 +451,7 @@ export function mountCozyRoomScene(
 
   const steamPuffs: SteamPuff[] = [];
   const ambientMotes: AmbientMote[] = [];
+  const pcSpinningFans: SpinningPcFan[] = [];
   let steamBurstBoost = 0;
 
   let disposed = false;
@@ -862,6 +868,9 @@ export function mountCozyRoomScene(
       }
     }
 
+    // Smooth 60fps spinning gaming PC GPU & case fan rotors
+    stepSpinningPcFans(pcSpinningFans, dt, prefersReducedMotion);
+
     // Coffee steam wisps
     steamBurstBoost = THREE.MathUtils.damp(steamBurstBoost, 0, 2.2, dt);
     for (const puff of steamPuffs) {
@@ -1132,6 +1141,15 @@ export function mountCozyRoomScene(
             );
           }
           return;
+        }
+
+        const pcFanSpec = resolvePcFanSpec(node.name);
+        if (pcFanSpec) {
+          pcSpinningFans.push({
+            node,
+            axis: pcFanSpec.axis,
+            speedRadPerSec: pcFanSpec.speedRadPerSec,
+          });
         }
 
         if (node instanceof THREE.Mesh && !node.userData.hoverId) {
