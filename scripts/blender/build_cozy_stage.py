@@ -122,11 +122,11 @@ def make_wood_mat(
     name,
     hex_light,
     hex_dark,
-    grain_scale=(1.2, 6.5, 1.2),
-    roughness=0.74,
-    ao_strength=0.28,
+    grain_scale=(0.8, 3.2, 0.8),
+    roughness=0.76,
+    ao_strength=0.30,
 ):
-    """Warm stylized wood shader with soft procedural grain + cozy crevice AO."""
+    """Smooth matte clay-painted wood with ultra-subtle organic tone drift (no zebra ripples)."""
     mat = bpy.data.materials.new(name=name)
     nt = mat.node_tree
     nt.nodes.clear()
@@ -136,37 +136,33 @@ def make_wood_mat(
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.22
+        bsdf.inputs["Specular IOR Level"].default_value = 0.20
 
     coord = nt.nodes.new("ShaderNodeTexCoord")
     mapping = nt.nodes.new("ShaderNodeMapping")
     mapping.inputs["Scale"].default_value = grain_scale
 
-    wave = nt.nodes.new("ShaderNodeTexWave")
-    wave.wave_type = "BANDS"
-    wave.bands_direction = "X"
-    wave.inputs["Scale"].default_value = 3.2
-    wave.inputs["Distortion"].default_value = 5.5
-    wave.inputs["Detail"].default_value = 3.0
-    wave.inputs["Detail Scale"].default_value = 1.6
-
+    # Very gentle stretched low-frequency noise (gives painterly warmth without wavy stripes)
     noise = nt.nodes.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 11.0
-    noise.inputs["Detail"].default_value = 4.0
-    noise.inputs["Roughness"].default_value = 0.55
+    noise.inputs["Scale"].default_value = 2.6
+    noise.inputs["Detail"].default_value = 2.0
+    noise.inputs["Roughness"].default_value = 0.45
 
-    grain_mix = nt.nodes.new("ShaderNodeMix")
-    grain_mix.data_type = "FLOAT"
-    grain_mix.inputs["Factor"].default_value = 0.35
+    soft_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    soft_ramp.color_ramp.elements[0].position = 0.25
+    soft_ramp.color_ramp.elements[0].color = hex_to_rgba(hex_dark)
+    soft_ramp.color_ramp.elements[1].position = 0.78
+    soft_ramp.color_ramp.elements[1].color = hex_to_rgba(hex_light)
 
+    # Blend subtle variation (only ~28% mix so wood stays clean, smooth & clay-like!)
     wood_col = nt.nodes.new("ShaderNodeMix")
     wood_col.data_type = "RGBA"
-    wood_col.inputs["A"].default_value = hex_to_rgba(hex_dark)
-    wood_col.inputs["B"].default_value = hex_to_rgba(hex_light)
+    wood_col.inputs["Factor"].default_value = 0.28
+    wood_col.inputs["A"].default_value = hex_to_rgba(hex_light)
 
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
     ao.samples = 4
-    ao.inputs["Distance"].default_value = 0.42
+    ao.inputs["Distance"].default_value = 0.36
 
     ao_tint = nt.nodes.new("ShaderNodeMix")
     ao_tint.data_type = "RGBA"
@@ -174,17 +170,15 @@ def make_wood_mat(
     ao_tint.inputs["Factor"].default_value = ao_strength
 
     ao_ramp = nt.nodes.new("ShaderNodeValToRGB")
-    ao_ramp.color_ramp.elements[0].position = 0.12
-    ao_ramp.color_ramp.elements[0].color = hex_to_rgba("#9B6B50")
-    ao_ramp.color_ramp.elements[1].position = 0.92
+    ao_ramp.color_ramp.elements[0].position = 0.10
+    ao_ramp.color_ramp.elements[0].color = hex_to_rgba("#8E5D46")
+    ao_ramp.color_ramp.elements[1].position = 0.90
     ao_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
     nt.links.new(coord.outputs["Object"], mapping.inputs["Vector"])
-    nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
     nt.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
-    nt.links.new(wave.outputs["Fac"], grain_mix.inputs["A"])
-    nt.links.new(noise.outputs["Fac"], grain_mix.inputs["B"])
-    nt.links.new(grain_mix.outputs["Result"], wood_col.inputs["Factor"])
+    nt.links.new(noise.outputs["Fac"], soft_ramp.inputs["Fac"])
+    nt.links.new(soft_ramp.outputs["Color"], wood_col.inputs["B"])
 
     nt.links.new(ao.outputs["AO"], ao_ramp.inputs["Fac"])
     nt.links.new(wood_col.outputs["Result"], ao_tint.inputs["A"])
@@ -558,9 +552,9 @@ def build_cozy_room_v2():
     room_parts.append(create_box("RoofBeam_Left", (0.44, 4.04, 0.24), (-1.84, -0.02, 2.74), mat=mats["oak_trim"], bevel=0.055, segments=4))
     room_parts.append(create_box("RoofBeam_Right", (4.04, 0.44, 0.24), (-0.02, 1.84, 2.74), mat=mats["oak_trim"], bevel=0.055, segments=4))
     room_parts.append(create_box("RoofBeam_CornerCap", (0.48, 0.48, 0.25), (-1.84, 1.84, 2.745), mat=mats["oak_trim"], bevel=0.055, segments=4))
-    # Subtle lower trim molding directly under roof beam
-    room_parts.append(create_box("RoofTrim_Left", (0.30, 3.92, 0.07), (-1.82, -0.02, 2.60), mat=mats["oak_desk"], bevel=0.02))
-    room_parts.append(create_box("RoofTrim_Right", (3.92, 0.30, 0.07), (-0.02, 1.82, 2.60), mat=mats["oak_desk"], bevel=0.02))
+    # Subtle lower trim molding directly under roof beam (kept flush inside wall width)
+    room_parts.append(create_box("RoofTrim_Left", (0.28, 3.82, 0.065), (-1.82, 0.0, 2.61), mat=mats["oak_desk"], bevel=0.018))
+    room_parts.append(create_box("RoofTrim_Right", (3.82, 0.28, 0.065), (0.0, 1.82, 2.61), mat=mats["oak_desk"], bevel=0.018))
 
     # Window Frame, Sill, and Raised Blinds
     wx, wy, wz = 0.80, 1.72, 1.53
@@ -589,10 +583,10 @@ def build_cozy_room_v2():
     )
     room_parts.append(rug_text)
 
-    # Structural Signpost Pole & Arm (mounted to left cutaway wall)
+    # Structural Signpost Pole & Arm (non-coplanar slight X offset avoids Cycles self-intersection)
     post_x, post_y = -1.88, -2.32
-    room_parts.append(create_box("SignPost_Arm", (0.13, 0.98, 0.145), (post_x, -2.28, 2.28), mat=mats["oak_trim"], bevel=0.03))
-    room_parts.append(create_box("SignPost_Pole", (0.13, 0.13, 1.88), (post_x, post_y, 1.48), mat=mats["oak_trim"], bevel=0.028))
+    room_parts.append(create_box("SignPost_Arm", (0.11, 0.98, 0.14), (post_x - 0.01, -2.28, 2.28), mat=mats["oak_trim"], bevel=0.026))
+    room_parts.append(create_box("SignPost_Pole", (0.13, 0.13, 1.88), (post_x, post_y, 1.48), mat=mats["oak_trim"], bevel=0.026))
 
     # =========================================================================
     # ATLAS 2 — RICH STORYTELLING FURNITURE, CLUTTER & INTERACTIVE PROPS
@@ -707,23 +701,13 @@ def build_cozy_room_v2():
         prop_parts.append(create_sphere(f"SlipperSole_{s_idx}", 0.075, (1.45, 0.72, 0.30), (sx, sy, 0.022), (0, 0, srot), mat=mats["sky"], segments=14, rings=10))
         prop_parts.append(create_sphere(f"SlipperTop_{s_idx}", 0.062, (1.05, 0.70, 0.55), (sx - 0.02, sy, 0.045), (0, 0, srot), mat=mats["sky_deep"], segments=14, rings=10))
 
-    # Wall Power Outlets + Draped Power Cords (lived-in detail from Sooah's close-up!)
-    # Outlet 1 (left wall under desk)
+    # Wall Power Outlet + Draped Power Cord under desk (grounded cleanly into desk/PC)
     prop_parts.append(create_box("Outlet_Left", (0.025, 0.14, 0.095), (-1.69, 0.36, 0.26), mat=mats["cream"], bevel=0.008))
     prop_parts.append(create_box("Plug_Left", (0.045, 0.036, 0.036), (-1.66, 0.34, 0.26), mat=mats["cord"], bevel=0.006))
     prop_parts.append(create_tube_curve(
         "PowerCord_Left",
         [(-1.65, 0.34, 0.26), (-1.52, 0.52, 0.18), (-1.45, 0.85, 0.42), (-1.40, 1.05, 0.78)],
         0.011,
-        mats["cord"],
-    ))
-    # Outlet 2 (right wall near window/pet zone)
-    prop_parts.append(create_box("Outlet_Right", (0.14, 0.025, 0.095), (1.28, 1.69, 0.34), mat=mats["cream"], bevel=0.008))
-    prop_parts.append(create_box("Plug_Right", (0.036, 0.045, 0.036), (1.26, 1.66, 0.34), mat=mats["cord"], bevel=0.006))
-    prop_parts.append(create_tube_curve(
-        "PowerCord_Right",
-        [(1.26, 1.65, 0.34), (1.02, 1.56, 0.22), (0.72, 1.58, 0.32), (0.45, 1.62, 0.62)],
-        0.010,
         mats["cord"],
     ))
 
@@ -1046,24 +1030,35 @@ def setup_world_and_lights(mode="day", mats=None):
         bpy.context.collection.objects.link(lobj)
         return lobj
 
+    def add_sun(name, rot_deg, energy, color_hex, angle_deg=18.0):
+        ldata = bpy.data.lights.new(name=name, type="SUN")
+        ldata.energy = energy
+        ldata.color = hex_to_rgba(color_hex)[:3]
+        ldata.angle = math.radians(angle_deg)
+        lobj = bpy.data.objects.new(name=name, object_data=ldata)
+        lobj.rotation_euler = tuple(math.radians(a) for a in rot_deg)
+        bpy.context.collection.objects.link(lobj)
+        return lobj
+
     if mode == "day":
-        # Creamy airy pastel lilac-cream world + super wide soft Area Lights (Sooah-grade soft GI!)
-        bg.inputs["Color"].default_value = hex_to_rgba("#F2EBF7")
-        bg.inputs["Strength"].default_value = 1.05
-        # Giant soft warm key light (size 6.2 -> buttery soft shadow penumbra!)
-        add_area("Key_Day", (5.4, -5.0, 6.8), (0.0, 0.0, 0.8), energy=500, color_hex="#FFF7EC", size=6.2)
-        # Wide pastel pink-lilac fill from left-front (gives Sooah's signature dreamy bounce!)
-        add_area("Fill_Day", (-4.8, -5.2, 4.2), (0.0, 0.2, 1.0), energy=265, color_hex="#FBE8F6", size=6.4)
-        # Warm window sunbeam pouring across right wall & rug
-        add_area("Window_Day", (1.0, 3.0, 1.9), (-0.4, 0.0, 0.5), energy=145, color_hex="#FFF3D4", size=1.8)
-        # Subtle low warm bounce so under-desk shadows stay creamy peach-brown, never muddy gray
-        add_area("FrontBounce_Day", (2.8, -4.4, 1.0), (-0.6, 0.3, 0.5), energy=65, color_hex="#FFEBD9", size=3.8)
+        # Dimensional Pixar/Sooah lighting: low cool-lilac world ambient + dominant warm directional key!
+        # Creates creamy soft-edged cast shadows & clear lit-vs-shadow sculpting (not flat!).
+        bg.inputs["Color"].default_value = hex_to_rgba("#DFD2EE")
+        bg.inputs["Strength"].default_value = 0.42
+        # Primary warm sunlight angled across the room from upper front-right -> crisp yet buttery 18 deg penumbra!
+        add_sun("Sun_KeyDay", (46, 12, 34), energy=2.85, color_hex="#FFF1DC", angle_deg=18.0)
+        # Focused warm key boost from upper-right to sculpt chair, desk, drawers & cat bed
+        add_area("Key_Day", (4.6, -2.6, 5.4), (-0.4, 0.2, 0.6), energy=220, color_hex="#FFF5E6", size=2.1)
+        # Gentle cool-lavender shadow fill from left-front (5:1 key-to-fill ratio keeps rich shadow depth!)
+        add_area("Fill_Day", (-4.8, -5.0, 3.4), (0.0, 0.2, 0.9), energy=95, color_hex="#E6D8F8", size=5.2)
+        # Soft sunlight beam entering through the right window casting subtle sill & blind shadows
+        add_area("Window_Day", (1.0, 2.9, 1.9), (-0.5, -0.1, 0.4), energy=155, color_hex="#FFEFC8", size=1.1)
         if mats:
             mats["lamp_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.45
             mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_to_rgba("#FFF6DC")
-            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.90
+            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.95
             mats["string_bulb"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.55
-            mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.65
+            mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.70
     else:
         # Cozy Twilight / Night mode: deep lavender dusk + glowing warm lamps & fairy lights!
         bg.inputs["Color"].default_value = hex_to_rgba("#241C3E")
@@ -1230,11 +1225,11 @@ def main():
     clear_scene()
     atlas_room, atlas_props, _emissive, mats = build_cozy_room_v2()
 
-    # Creamy bright AgX calibration for true pastel milk-white walls
+    # Creamy AgX calibration with Medium High Contrast so soft shadows have real sculptural depth
     scene = bpy.context.scene
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Base Contrast"
-    scene.view_settings.exposure = 0.28
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.view_settings.exposure = 0.22
 
     print("[CozyStage V2] Unwrapping Dual 2048px UV Atlases (Room + Props)...", flush=True)
     unwrap_group(atlas_room)
