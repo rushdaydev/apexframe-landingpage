@@ -495,6 +495,9 @@ def join_objects(objs, target_name, pivot=None):
         bpy.ops.object.join()
     joined = bpy.context.active_object
     joined.name = target_name
+    # Apply rotation & scale so every joined prop and spinning fan exports with
+    # pure identity (0, 0, 0) local axes around its exact pivot!
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     if pivot is not None:
         bpy.context.scene.cursor.location = Vector(pivot)
         bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
@@ -821,10 +824,10 @@ def build_cozy_room_v2():
         return (hp_x + lx * ca - ly * sa, hp_y + lx * sa + ly * ca, lz)
 
     hp_parts = [
-        # Chunky wooden stand base, stem & curved top saddle rest
-        create_cylinder("HP_Base", 0.072, 0.022, (hp_x, hp_y, 0.758), mat=mats["oak_trim"], vertices=24, bevel=0.008),
-        create_cylinder("HP_BaseRing", 0.056, 0.010, (hp_x, hp_y, 0.770), mat=mats["oak_desk"], vertices=22, bevel=0.003),
-        create_cylinder("HP_Stem", 0.014, 0.245, (hp_x, hp_y, 0.892), mat=mats["oak_trim"], vertices=14, bevel=0.003),
+        # Chunky wooden stand base, stem & curved top saddle rest (stacked cleanly without buried overlap!)
+        create_cylinder("HP_Base", 0.072, 0.020, (hp_x, hp_y, 0.757), mat=mats["oak_trim"], vertices=24, bevel=0.007),
+        create_cylinder("HP_BaseRing", 0.054, 0.009, (hp_x, hp_y, 0.772), mat=mats["oak_desk"], vertices=22, bevel=0.003),
+        create_cylinder("HP_Stem", 0.014, 0.236, (hp_x, hp_y, 0.895), mat=mats["oak_trim"], vertices=14, bevel=0.003),
         create_box("HP_Saddle", (0.042, 0.058, 0.018), (hp_x, hp_y, 1.015), (0, 0, hp_yaw), mat=mats["oak_desk"], bevel=0.006),
     ]
     # True 180-degree open top headband arch (zero bottom bar!)
@@ -842,10 +845,10 @@ def build_cozy_room_v2():
 
     # Left & Right adjustment sliders, yokes, outer sculpted earcup shells, plush cream earpads & accent caps
     for side in (-1, 1):
-        hp_parts.append(create_cylinder(f"HP_Slider_{side}", 0.007, 0.048, hp_pt(side * 0.084, 0.0, 0.922), (0, side * 0.14, hp_yaw), mat=mats["cream"], vertices=12, bevel=0.002))
-        hp_parts.append(create_sphere(f"HP_CupShell_{side}", 0.048, (0.58, 0.94, 1.12), hp_pt(side * 0.076, 0.0, 0.868), (0, side * 0.16, hp_yaw), mat=mats["sky"], segments=18, rings=12))
-        hp_parts.append(create_sphere(f"HP_CupAccent_{side}", 0.032, (0.35, 0.82, 0.98), hp_pt(side * 0.096, 0.0, 0.868), (0, side * 0.16, hp_yaw), mat=mats["sky_deep"], segments=16, rings=10))
-        hp_parts.append(create_sphere(f"HP_EarPad_{side}", 0.044, (0.45, 0.88, 1.06), hp_pt(side * 0.056, 0.0, 0.868), (0, side * 0.16, hp_yaw), mat=mats["cream"], segments=18, rings=12))
+        hp_parts.append(create_cylinder(f"HP_Slider_{side}", 0.007, 0.046, hp_pt(side * 0.084, 0.0, 0.922), (0, side * 0.14, hp_yaw), mat=mats["cream"], vertices=12, bevel=0.002))
+        hp_parts.append(create_sphere(f"HP_CupShell_{side}", 0.046, (0.52, 0.94, 1.12), hp_pt(side * 0.078, 0.0, 0.868), (0, side * 0.16, hp_yaw), mat=mats["sky"], segments=18, rings=12))
+        hp_parts.append(create_sphere(f"HP_CupAccent_{side}", 0.030, (0.28, 0.80, 0.96), hp_pt(side * 0.100, 0.0, 0.868), (0, side * 0.16, hp_yaw), mat=mats["sky_deep"], segments=16, rings=10))
+        hp_parts.append(create_sphere(f"HP_EarPad_{side}", 0.043, (0.42, 0.88, 1.06), hp_pt(side * 0.053, 0.0, 0.868), (0, side * 0.16, hp_yaw), mat=mats["cream"], segments=18, rings=12))
     prop_headphones = join_objects(hp_parts, "Prop_Headphones", pivot=(hp_x, hp_y, 0.745))
 
     # Cute Aesthetic Front-Left Desk Accessories (Pastel Notepad + Gel Pen + Stacked Washi Tapes + Mug Coaster!)
@@ -1060,11 +1063,11 @@ def build_cozy_room_v2():
     ]):
         prop_parts.append(create_cylinder(f"Pencil_{p_i}", 0.009, 0.15, (pcx + dx, pcy + dy, 0.955), (tilt, tilt * 0.6, 0), mat=mats[pm], vertices=10, bevel=0.002))
 
-    # Tiered Terracotta Clay Basket beside Books on Drawer Unit
+    # Tiered Terracotta Clay Basket beside Books on Drawer Unit (cleanly stacked, zero buried overlap!)
     bx, by = -1.26, -0.66
-    prop_parts.append(create_cylinder("Basket_Bot", 0.105, 0.09, (bx, by, 0.725), mat=mats["terracotta"], vertices=22, bevel=0.018))
-    prop_parts.append(create_cylinder("Basket_Top", 0.098, 0.085, (bx, by, 0.805), mat=mats["coral"], vertices=22, bevel=0.018))
-    prop_parts.append(create_sphere("Basket_Plush", 0.072, (1.1, 1.0, 0.65), (bx, by, 0.855), mat=mats["blush"], segments=14, rings=10))
+    prop_parts.append(create_cylinder("Basket_Bot", 0.105, 0.088, (bx, by, 0.726), mat=mats["terracotta"], vertices=28, bevel=0.018))
+    prop_parts.append(create_cylinder("Basket_Top", 0.098, 0.082, (bx, by, 0.812), mat=mats["coral"], vertices=28, bevel=0.018))
+    prop_parts.append(create_sphere("Basket_Plush", 0.072, (1.08, 1.0, 0.62), (bx, by, 0.864), mat=mats["blush"], segments=18, rings=12))
 
     # 7. Perforated Pegboard + Trailing Hanging Vine Plant + Wall Clock (Left Wall)
     prop_parts.append(create_box("Pegboard_Panel", (0.045, 0.68, 0.68), (-1.685, -0.68, 1.66), mat=mats["oak_desk"], bevel=0.022, segments=4))
@@ -1131,13 +1134,13 @@ def build_cozy_room_v2():
     ]):
         shelf_book_parts.append(create_box(f"RBook_{b_idx}", (bw, 0.17, bh), (bx, 1.57, 1.888 + bh / 2), mat=mats[bm], bevel=0.012))
     prop_shelf_books = join_objects(shelf_book_parts, "Prop_ShelfBooks", pivot=(-0.92, 1.57, 1.888))
-    # Cute Boba Tea Cup on Right Shelf (separate hoverable prop!)
+    # Cute Boba Tea Cup on Right Shelf (separate hoverable prop — seated cleanly above shelf with zero overlap!)
     boba_parts = [
-        create_cylinder("Boba_Cup", 0.055, 0.135, (-0.54, 1.57, 1.955), mat=mats["butter"], vertices=18, bevel=0.014),
-        create_cylinder("Boba_Lid", 0.060, 0.022, (-0.54, 1.57, 2.025), mat=mats["cream"], vertices=18, bevel=0.006),
-        create_cylinder("Boba_Straw", 0.009, 0.08, (-0.54, 1.57, 2.065), (0.12, 0, 0), mat=mats["coral"], vertices=10, bevel=0.002),
+        create_cylinder("Boba_Cup", 0.055, 0.132, (-0.54, 1.57, 1.956), mat=mats["butter"], vertices=24, bevel=0.013),
+        create_cylinder("Boba_Lid", 0.060, 0.022, (-0.54, 1.57, 2.033), mat=mats["cream"], vertices=24, bevel=0.006),
+        create_cylinder("Boba_Straw", 0.009, 0.078, (-0.54, 1.57, 2.078), (0.12, 0, 0), mat=mats["coral"], vertices=12, bevel=0.002),
     ]
-    prop_boba = join_objects(boba_parts, "Prop_BobaCup", pivot=(-0.54, 1.57, 1.888))
+    prop_boba = join_objects(boba_parts, "Prop_BobaCup", pivot=(-0.54, 1.57, 1.890))
     # 3 Mini Wood Cubes ("3 D ♥")
     for k_i, kx in enumerate([-0.38, -0.29]):
         prop_parts.append(create_box(f"ShelfCube_{k_i}", (0.075, 0.075, 0.075), (kx, 1.57, 1.925), mat=mats["oak_desk"], bevel=0.012))
@@ -1248,15 +1251,15 @@ def build_cozy_room_v2():
     ]
     prop_lamp = join_objects(lamp_parts, "Prop_DeskLamp", pivot=(lamp_x, lamp_y, 0.745))
 
-    # 11. Interactive Ceramic Coffee Mug (Prop_CoffeeMug — warm mocha latte + foam heart dot on coaster!)
+    # 11. Interactive Ceramic Coffee Mug (Prop_CoffeeMug — warm mocha latte + foam dot, zero cap-overlap black ring!)
     mug_x, mug_y = -1.03, -0.11
     mug_parts = [
-        create_cylinder("Mug_Body", 0.055, 0.112, (mug_x, mug_y, 0.812), mat=mats["sky"], vertices=24, bevel=0.014),
-        create_cylinder("Mug_Coffee", 0.045, 0.014, (mug_x, mug_y, 0.862), mat=mats["oak_dark"], vertices=18, bevel=0.003),
-        create_sphere("Mug_LatteFoam", 0.018, (1.1, 0.9, 0.25), (mug_x, mug_y, 0.870), mat=mats["cream"], segments=12, rings=8),
-        create_torus("Mug_Handle", 0.031, 0.009, (mug_x + 0.054, mug_y, 0.812), (math.pi / 2, 0, 0), mat=mats["sky"], major_seg=18, minor_seg=8),
+        create_cylinder("Mug_Body", 0.055, 0.106, (mug_x, mug_y, 0.810), mat=mats["sky"], vertices=28, bevel=0.014),
+        create_cylinder("Mug_Coffee", 0.043, 0.007, (mug_x, mug_y, 0.866), mat=mats["oak_dark"], vertices=22, bevel=0.002),
+        create_sphere("Mug_LatteFoam", 0.017, (1.1, 0.9, 0.24), (mug_x, mug_y, 0.871), mat=mats["cream"], segments=14, rings=8),
+        create_torus("Mug_Handle", 0.031, 0.009, (mug_x + 0.054, mug_y, 0.810), (math.pi / 2, 0, 0), mat=mats["sky"], major_seg=20, minor_seg=10),
     ]
-    prop_coffee = join_objects(mug_parts, "Prop_CoffeeMug", pivot=(mug_x, mug_y, 0.756))
+    prop_coffee = join_objects(mug_parts, "Prop_CoffeeMug", pivot=(mug_x, mug_y, 0.757))
 
     # 12. Preserved Cozy & Pets Reference Corner (Prop_PetCorner — Bed, Sleeping Kitty & Bowl)
     pet_x, pet_y = 0.78, 0.92
@@ -1448,14 +1451,14 @@ def setup_world_and_lights(mode="day", mats=None):
             mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.8
 
 
-def unwrap_group(objs):
+def unwrap_group(objs, island_margin=0.006):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in objs:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.006, scale_to_bounds=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(58), island_margin=island_margin, scale_to_bounds=True)
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.object.select_all(action="DESELECT")
 
@@ -1484,6 +1487,7 @@ def bake_group_to_image(objs, image_name, output_path, res=2048, samples=48):
     scene.cycles.device = "CPU"
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
+    scene.cycles.adaptive_threshold = 0.025
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 8
     scene.cycles.diffuse_bounces = 6
@@ -1491,7 +1495,9 @@ def bake_group_to_image(objs, image_name, output_path, res=2048, samples=48):
     scene.render.bake.use_pass_direct = True
     scene.render.bake.use_pass_indirect = True
     scene.render.bake.use_pass_color = True
-    scene.render.bake.margin = 8
+    scene.render.bake.margin = 6
+    if hasattr(scene.render.bake, "margin_type"):
+        scene.render.bake.margin_type = "ADJACENT_FACES"
     scene.render.bake.use_clear = True
 
     bpy.ops.object.select_all(action="DESELECT")
@@ -1502,7 +1508,7 @@ def bake_group_to_image(objs, image_name, output_path, res=2048, samples=48):
     bpy.ops.object.select_all(action="DESELECT")
 
     scene.render.image_settings.file_format = "WEBP"
-    scene.render.image_settings.quality = 88
+    scene.render.image_settings.quality = 92
     img.save_render(output_path)
 
     for nt, node in temp_nodes:
@@ -1658,43 +1664,43 @@ def main():
         print("[CozyStage V3.1] Preview saved!", flush=True)
         return
 
-    print("[CozyStage V3] Unwrapping Room & Props 2048px Atlases (Backdrop uses seamless radial UVs)...", flush=True)
-    unwrap_group(atlas_room)
-    unwrap_group(atlas_props)
+    print("[CozyStage V3.4] Unwrapping Room (2K) & Props (3K) Atlases with ADJACENT_FACES clean margins...", flush=True)
+    unwrap_group(atlas_room, island_margin=0.006)
+    unwrap_group(atlas_props, island_margin=0.005)
 
-    # 1. DAY Cycles Bakes (Room + Props + Infinity Cyclorama) + QA Render
-    print("[CozyStage V3] Baking Day Cycles lightmaps...", flush=True)
+    # 1. DAY Cycles Bakes (Room 2K + Props 3K + Infinity Cyclorama 1K) + QA Render
+    print("[CozyStage V3.4] Baking Day Cycles lightmaps...", flush=True)
     setup_world_and_lights("day", mats)
     room_day_img = bake_group_to_image(
-        atlas_room, "RoomDayBaked", os.path.join(STAGE_DIR, "stage-room-day.webp"), res=2048, samples=32
+        atlas_room, "RoomDayBaked", os.path.join(STAGE_DIR, "stage-room-day.webp"), res=2048, samples=40
     )
-    print("[CozyStage V3] Saved stage-room-day.webp", flush=True)
+    print("[CozyStage V3.4] Saved stage-room-day.webp", flush=True)
     props_day_img = bake_group_to_image(
-        atlas_props, "PropsDayBaked", os.path.join(STAGE_DIR, "stage-props-day.webp"), res=2048, samples=32
+        atlas_props, "PropsDayBaked", os.path.join(STAGE_DIR, "stage-props-day.webp"), res=3072, samples=48
     )
-    print("[CozyStage V3] Saved stage-props-day.webp", flush=True)
+    print("[CozyStage V3.4] Saved stage-props-day.webp (3072x3072)", flush=True)
     backdrop_day_img = bake_group_to_image(
         atlas_backdrop, "BackdropDayBaked", os.path.join(STAGE_DIR, "stage-backdrop-day.webp"), res=1024, samples=28
     )
-    print("[CozyStage V3] Saved stage-backdrop-day.webp", flush=True)
+    print("[CozyStage V3.4] Saved stage-backdrop-day.webp", flush=True)
     render_preview(os.path.join(IMAGES_DIR, "cozy-room-day.png"), include_chars=True)
 
     # 2. NIGHT Cycles Bakes (skipped cleanly when --day-only is passed)
     if not day_only:
-        print("[CozyStage V3] Baking Night Cycles lightmaps...", flush=True)
+        print("[CozyStage V3.4] Baking Night Cycles lightmaps...", flush=True)
         setup_world_and_lights("night", mats)
         bake_group_to_image(
-            atlas_room, "RoomNightBaked", os.path.join(STAGE_DIR, "stage-room-night.webp"), res=2048, samples=32
+            atlas_room, "RoomNightBaked", os.path.join(STAGE_DIR, "stage-room-night.webp"), res=2048, samples=40
         )
-        print("[CozyStage V3] Saved stage-room-night.webp", flush=True)
+        print("[CozyStage V3.4] Saved stage-room-night.webp", flush=True)
         bake_group_to_image(
-            atlas_props, "PropsNightBaked", os.path.join(STAGE_DIR, "stage-props-night.webp"), res=2048, samples=32
+            atlas_props, "PropsNightBaked", os.path.join(STAGE_DIR, "stage-props-night.webp"), res=3072, samples=48
         )
-        print("[CozyStage V3] Saved stage-props-night.webp", flush=True)
+        print("[CozyStage V3.4] Saved stage-props-night.webp (3072x3072)", flush=True)
         bake_group_to_image(
             atlas_backdrop, "BackdropNightBaked", os.path.join(STAGE_DIR, "stage-backdrop-night.webp"), res=1024, samples=28
         )
-        print("[CozyStage V3] Saved stage-backdrop-night.webp", flush=True)
+        print("[CozyStage V3.4] Saved stage-backdrop-night.webp", flush=True)
         render_preview(os.path.join(IMAGES_DIR, "cozy-room-night.png"), include_chars=True)
 
     # 3. Export clean GLB with 3 distinct named baked material slots

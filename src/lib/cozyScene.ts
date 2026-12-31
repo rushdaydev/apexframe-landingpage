@@ -266,7 +266,8 @@ function loadGltf(loader: GLTFLoader, url: string): Promise<GLTF> {
 
 function loadTexture(
   loader: THREE.TextureLoader,
-  url: string
+  url: string,
+  anisotropy = 1
 ): Promise<THREE.Texture> {
   return new Promise((resolve, reject) => {
     loader.load(
@@ -277,6 +278,7 @@ function loadTexture(
         tex.generateMipmaps = true;
         tex.minFilter = THREE.LinearMipmapLinearFilter;
         tex.magFilter = THREE.LinearFilter;
+        tex.anisotropy = anisotropy;
         tex.needsUpdate = true;
         resolve(tex);
       },
@@ -908,6 +910,7 @@ export function mountCozyRoomScene(
   // Async load pipeline with real progress reporting
   const gltfLoader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
+  const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
   const totalSteps = 13;
   let completedSteps = 0;
@@ -923,27 +926,27 @@ export function mountCozyRoomScene(
       reportStep('Loading Blender V3 room & cyclorama...');
       return g;
     }),
-    loadTexture(texLoader, ROOM_DAY_TEX_URL).then((t) => {
+    loadTexture(texLoader, ROOM_DAY_TEX_URL, stageAnisotropy).then((t) => {
       reportStep('Loading Cycles Day room lightmap...');
       return t;
     }),
-    loadTexture(texLoader, ROOM_NIGHT_TEX_URL).then((t) => {
+    loadTexture(texLoader, ROOM_NIGHT_TEX_URL, stageAnisotropy).then((t) => {
       reportStep('Loading Cycles Night room lightmap...');
       return t;
     }),
-    loadTexture(texLoader, PROPS_DAY_TEX_URL).then((t) => {
+    loadTexture(texLoader, PROPS_DAY_TEX_URL, stageAnisotropy).then((t) => {
       reportStep('Loading Cycles Day prop atlas...');
       return t;
     }),
-    loadTexture(texLoader, PROPS_NIGHT_TEX_URL).then((t) => {
+    loadTexture(texLoader, PROPS_NIGHT_TEX_URL, stageAnisotropy).then((t) => {
       reportStep('Loading Cycles Night prop atlas...');
       return t;
     }),
-    loadTexture(texLoader, BACKDROP_DAY_TEX_URL).then((t) => {
+    loadTexture(texLoader, BACKDROP_DAY_TEX_URL, stageAnisotropy).then((t) => {
       reportStep('Loading studio cyclorama (Day)...');
       return t;
     }),
-    loadTexture(texLoader, BACKDROP_NIGHT_TEX_URL).then((t) => {
+    loadTexture(texLoader, BACKDROP_NIGHT_TEX_URL, stageAnisotropy).then((t) => {
       reportStep('Loading studio cyclorama (Night)...');
       return t;
     }),
