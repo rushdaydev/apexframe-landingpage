@@ -324,22 +324,22 @@ export function createCoffeeMugProp(
     roughness: 0.35,
   });
 
-  const bodyGeo = new THREE.CylinderGeometry(0.042, 0.037, 0.088, 22);
+  const bodyGeo = new THREE.CylinderGeometry(0.038, 0.034, 0.084, 22);
   ownedGeometries.add(bodyGeo);
   const body = new THREE.Mesh(bodyGeo, mugMat);
   group.add(body);
 
-  const coffeeGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.01, 18);
+  const coffeeGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.01, 18);
   ownedGeometries.add(coffeeGeo);
   const coffee = new THREE.Mesh(coffeeGeo, coffeeMat);
-  coffee.position.set(0, 0.04, 0);
+  coffee.position.set(0, 0.038, 0);
   group.add(coffee);
 
-  // C-handle oriented on +X (into character's left palm/fingers)
-  const handleGeo = new THREE.TorusGeometry(0.022, 0.0075, 10, 18);
+  // C-handle oriented on +X so curled Hand_Grip fingers wrap around the handle without piercing the mug wall
+  const handleGeo = new THREE.TorusGeometry(0.021, 0.007, 10, 18);
   ownedGeometries.add(handleGeo);
   const handle = new THREE.Mesh(handleGeo, mugMat);
-  handle.position.set(0.04, 0, 0);
+  handle.position.set(0.036, 0, 0);
   group.add(handle);
 
   group.visible = false;
