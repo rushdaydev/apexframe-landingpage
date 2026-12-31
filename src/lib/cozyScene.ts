@@ -71,14 +71,14 @@ const CAMERA_PRESETS: Record<
   CameraFocusPreset,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { pos: [8.35, 5.85, 8.35], target: [-0.25, 1.0, 0.15] },
+  overview: { pos: [7.25, 5.15, 7.25], target: [-0.22, 0.98, 0.12] },
   raka: { pos: [3.35, 1.85, 3.25], target: [0.68, 0.78, 0.52] },
   lila: { pos: [1.55, 2.05, 1.95], target: [-0.62, 0.85, -0.42] },
   signs: { pos: [2.85, 2.4, 4.85], target: [-1.8, 1.45, 2.2] },
   pets: { pos: [3.2, 2.2, 1.6], target: [0.78, 0.4, -0.92] },
 };
 
-const INTRO_START_POS: [number, number, number] = [6.2, 6.8, 9.6];
+const INTRO_START_POS: [number, number, number] = [5.6, 6.2, 8.6];
 
 function getResponsivePreset(
   preset: CameraFocusPreset,
@@ -128,16 +128,6 @@ const BAKED_STAGE_FRAGMENT = `
   }
 `;
 
-const COZY_CLAY_CHAR_FRAGMENT = `
-  vec3 clayKey = normalize(vec3(0.55, 0.82, 0.48));
-  float ndl = dot(normal, clayKey);
-  float softWrap = 0.52 + 0.48 * smoothstep(-0.35, 0.8, ndl);
-  vec3 warmTint = mix(vec3(0.95, 0.92, 0.98), vec3(1.05, 1.01, 0.95), smoothstep(-0.25, 0.75, ndl));
-  float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.2);
-  outgoingLight = mix(diffuseColor.rgb * softWrap * warmTint, outgoingLight, 0.62)
-                + vec3(0.06, 0.05, 0.08) * rim;
-`;
-
 function detectSoftwareWebGL(): boolean {
   try {
     const gl = document.createElement('canvas').getContext('webgl2');
@@ -172,14 +162,15 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 
 function adaptCharacterMaterials(
   root: THREE.Object3D,
-  ownedMaterials: Set<THREE.Material>
+  ownedMaterials: Set<THREE.Material>,
+  characterMats: THREE.MeshStandardMaterial[]
 ): void {
   const clonedMap = new Map<THREE.Material, THREE.Material>();
 
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
-    node.castShadow = true;
-    node.receiveShadow = true;
+    node.castShadow = false;
+    node.receiveShadow = false;
 
     const adaptOne = (src: THREE.Material): THREE.Material => {
       if (!(src instanceof THREE.MeshStandardMaterial)) return src;
@@ -188,21 +179,15 @@ function adaptCharacterMaterials(
 
       const mat = src.clone();
       mat.metalness = 0;
-      mat.envMapIntensity = 0.78;
-      // Preserve eye sparkle smoothness while keeping clay clothes soft and matte
+      mat.envMapIntensity = 0.28;
+      // Preserve eye sparkle smoothness while keeping clay clothes soft and matte like Cycles
       if (!/eye|pupil|glint/i.test(mat.name)) {
-        mat.roughness = Math.max(mat.roughness, 0.76);
+        mat.roughness = Math.max(mat.roughness, 0.82);
       }
-      mat.customProgramCacheKey = () => 'cozy_universe_char_clay';
-      mat.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `${COZY_CLAY_CHAR_FRAGMENT}\n#include <opaque_fragment>`
-        );
-      };
       mat.needsUpdate = true;
       clonedMap.set(src, mat);
       ownedMaterials.add(mat);
+      characterMats.push(mat);
       return mat;
     };
 
@@ -342,19 +327,22 @@ export function mountCozyRoomScene(
   controls.maxAzimuthAngle = Math.PI / 2 - 0.02;
   controls.update();
 
-  // Calibrated soft 3-point lights for dynamic PBR characters (tuned for NoToneMapping balance)
-  const hemiLight = new THREE.HemisphereLight('#FFF4EA', '#CFC1DE', 0.92);
+  // Calibrated soft 3-point lights for dynamic PBR characters aligned to Blender Dawn Sun
+  // (NoToneMapping + low envMapIntensity so Lila & Raka match Cycles PNG brightness 1:1!)
+  const hemiLight = new THREE.HemisphereLight('#E7DCF4', '#8A7A96', 0.62);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFF1DC', 0.96);
-  keyLight.position.set(5.0, 5.8, 4.4);
+  // Matches Blender Sun_DawnKey (+7.2, +0.2, +3.7) -> Three.js Y-up (+7.2, +3.7, -0.2)
+  const keyLight = new THREE.DirectionalLight('#FFEAD0', 0.85);
+  keyLight.position.set(7.2, 3.7, -0.2);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#E8DAF6', 0.48);
-  rimLight.position.set(-4.2, 3.8, -3.5);
+  const rimLight = new THREE.DirectionalLight('#F4D5F6', 0.34);
+  rimLight.position.set(-3.2, 2.6, -2.5);
   scene.add(rimLight);
 
   const ownedMaterials = new Set<THREE.Material>();
+  const characterMaterials: THREE.MeshStandardMaterial[] = [];
   const ownedGeometries = new Set<THREE.BufferGeometry>();
   const ownedTextures = new Set<THREE.Texture>();
 
@@ -874,7 +862,7 @@ export function mountCozyRoomScene(
         holder.userData.hotspotId = hotspotId;
 
         const model = gltf.scene;
-        adaptCharacterMaterials(model, ownedMaterials);
+        adaptCharacterMaterials(model, ownedMaterials, characterMaterials);
         model.traverse((child) => {
           child.userData.hotspotId = hotspotId;
         });
@@ -1050,17 +1038,28 @@ export function mountCozyRoomScene(
       });
 
       const targetHemiSky = new THREE.Color(
-        mood === 'night' ? '#8C7BC8' : '#FFF5EC'
+        mood === 'night' ? '#4B3E78' : '#E7DCF4'
       );
       const targetHemiGround = new THREE.Color(
-        mood === 'night' ? '#3A2E57' : '#D6C4DF'
+        mood === 'night' ? '#241B38' : '#8A7A96'
       );
       const targetKeyCol = new THREE.Color(
-        mood === 'night' ? '#FFC478' : '#FFF3E3'
+        mood === 'night' ? '#FFB566' : '#FFEAD0'
       );
       const targetRimCol = new THREE.Color(
-        mood === 'night' ? '#95B5FF' : '#F5DFF5'
+        mood === 'night' ? '#799BE8' : '#F4D5F6'
       );
+      const targetSceneBg = new THREE.Color(
+        mood === 'night' ? '#1B162E' : '#D9CAD1'
+      );
+      if (scene.background instanceof THREE.Color) {
+        gsap.to(scene.background, {
+          r: targetSceneBg.r,
+          g: targetSceneBg.g,
+          b: targetSceneBg.b,
+          duration: dur,
+        });
+      }
 
       gsap.to(hemiLight.color, {
         r: targetHemiSky.r,
@@ -1074,20 +1073,8 @@ export function mountCozyRoomScene(
         b: targetHemiGround.b,
         duration: dur,
       });
-      const targetSceneBg = new THREE.Color(
-        mood === 'night' ? '#1B162E' : '#D9CAD1'
-      );
-      if (scene.background instanceof THREE.Color) {
-        gsap.to(scene.background, {
-          r: targetSceneBg.r,
-          g: targetSceneBg.g,
-          b: targetSceneBg.b,
-          duration: dur,
-        });
-      }
-
       gsap.to(hemiLight, {
-        intensity: mood === 'night' ? 0.52 : 0.92,
+        intensity: mood === 'night' ? 0.28 : 0.62,
         duration: dur,
       });
       gsap.to(keyLight.color, {
@@ -1097,7 +1084,14 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(keyLight, {
-        intensity: mood === 'night' ? 0.78 : 0.96,
+        intensity: mood === 'night' ? 0.42 : 0.85,
+        duration: dur,
+      });
+      // Shift key light toward the warm desk lamp in Night mode, back to Dawn Sun in Day mode
+      gsap.to(keyLight.position, {
+        x: mood === 'night' ? -1.4 : 7.2,
+        y: mood === 'night' ? 1.8 : 3.7,
+        z: mood === 'night' ? 0.2 : -0.2,
         duration: dur,
       });
       gsap.to(rimLight.color, {
@@ -1107,9 +1101,13 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(rimLight, {
-        intensity: mood === 'night' ? 0.65 : 0.48,
+        intensity: mood === 'night' ? 0.32 : 0.34,
         duration: dur,
       });
+      const targetEnvIntensity = mood === 'night' ? 0.05 : 0.28;
+      for (const mat of characterMaterials) {
+        gsap.to(mat, { envMapIntensity: targetEnvIntensity, duration: dur });
+      }
 
       if (stringLightMat) {
         stringLightMat.color.set(mood === 'night' ? '#FFE28A' : '#FFF3CC');

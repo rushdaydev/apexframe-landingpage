@@ -1238,8 +1238,10 @@ def unwrap_group(objs):
 
 
 def bake_group_to_image(objs, image_name, output_path, res=2048, samples=48):
-    img = bpy.data.images.new(name=image_name, width=res, height=res, alpha=False)
-    img.colorspace_settings.name = "sRGB"
+    # Use 32-bit float linear buffer so Cycles COMBINED bake preserves full HDR range
+    # and save_render() applies the exact same AgX view transform as direct Blender PNG renders!
+    img = bpy.data.images.new(name=image_name, width=res, height=res, alpha=False, float_buffer=True)
+    img.colorspace_settings.name = "Linear Rec.709"
 
     temp_nodes = []
     seen_mats = set()
