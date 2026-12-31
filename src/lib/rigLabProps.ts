@@ -256,10 +256,8 @@ export function createFutonProp(
 }
 
 /**
- * Handcrafted pastel clay smartphone attached directly to `Hand.L` during `Look_Phone`.
- * Uses the exact Blender-measured upright basis in `Hand.L` local space at mid-clip
- * so the phone sits snugly inside the cupped `Hand_Phone` palm and tilts naturally
- * toward the character's downward gaze.
+ * Handcrafted pastel clay smartphone positioned dynamically from `Hand.L`'s live
+ * palm world matrix inside character-local space (`+X` left, `+Y` up, `+Z` front).
  */
 export function createPhoneProp(
   ownedGeometries: Set<THREE.BufferGeometry>,
@@ -269,13 +267,6 @@ export function createPhoneProp(
   const group = new THREE.Group();
   group.name = 'RigLab_Smartphone';
 
-  // Anchor at exact Hand.L mesh center and rotate into world-upright (+Y up, +Z front, +X left)
-  group.position.set(0.002, 0.076, -0.001);
-
-  const uprightFrame = new THREE.Group();
-  uprightFrame.rotation.set(-1.717, 0.112, -1.509, 'XYZ');
-
-  const phoneMeshGroup = new THREE.Group();
   const caseMat = makeClayMat('#C5B3E0', ownedMaterials, syncedMats, {
     roughness: 0.62,
   });
@@ -289,31 +280,25 @@ export function createPhoneProp(
   });
 
   // Compact chibi-proportioned smartphone (width X, height Y, thickness Z)
-  const bodyGeo = new THREE.BoxGeometry(0.064, 0.112, 0.013);
+  const bodyGeo = new THREE.BoxGeometry(0.062, 0.112, 0.013);
   ownedGeometries.add(bodyGeo);
   const body = new THREE.Mesh(bodyGeo, caseMat);
-  phoneMeshGroup.add(body);
+  group.add(body);
 
   // Glowing pastel screen on -Z side (facing character's eyes)
-  const screenGeo = new THREE.PlaneGeometry(0.054, 0.098);
+  const screenGeo = new THREE.PlaneGeometry(0.052, 0.098);
   ownedGeometries.add(screenGeo);
   const screen = new THREE.Mesh(screenGeo, screenMat);
   screen.rotation.y = Math.PI;
   screen.position.set(0, 0, -0.0072);
-  phoneMeshGroup.add(screen);
+  group.add(screen);
 
-  // Cute rear camera pill on +Z side (facing outward toward viewer)
+  // Cute rear camera pill at TOP (+Y) on +Z side (facing outward toward viewer)
   const camGeo = new THREE.BoxGeometry(0.018, 0.032, 0.004);
   ownedGeometries.add(camGeo);
   const cam = new THREE.Mesh(camGeo, camMat);
-  cam.position.set(0.014, 0.028, 0.0075);
-  phoneMeshGroup.add(cam);
-
-  // Nestle lower half of phone inside cupped Hand_Phone palm, tilted ~28 deg toward eyes
-  phoneMeshGroup.position.set(-0.012, 0.018, 0.016);
-  phoneMeshGroup.rotation.set(-0.46, -0.14, 0.06);
-  uprightFrame.add(phoneMeshGroup);
-  group.add(uprightFrame);
+  cam.position.set(0.014, 0.03, 0.0075);
+  group.add(cam);
 
   group.visible = false;
   group.scale.setScalar(0.001);
@@ -321,9 +306,8 @@ export function createPhoneProp(
 }
 
 /**
- * Handcrafted sky-blue clay coffee mug attached directly to `Hand.L` during `Sip_Coffee`.
- * Uses the exact Blender-measured upright basis in `Hand.L` local space at mid-sip
- * so the mug stays upright with the handle nestled inside the curled `Hand_Grip` hand.
+ * Handcrafted sky-blue clay coffee mug positioned dynamically from `Hand.L`'s live
+ * palm world matrix inside character-local space (`+Y` always gravity-upright).
  */
 export function createCoffeeMugProp(
   ownedGeometries: Set<THREE.BufferGeometry>,
@@ -333,13 +317,6 @@ export function createCoffeeMugProp(
   const group = new THREE.Group();
   group.name = 'RigLab_CoffeeMug';
 
-  // Anchor at exact Hand.L mesh center and rotate into world-upright (+Y up, +Z front, +X left)
-  group.position.set(0.003, 0.076, -0.001);
-
-  const uprightFrame = new THREE.Group();
-  uprightFrame.rotation.set(-0.895, -0.252, -0.166, 'XYZ');
-
-  const mugGroup = new THREE.Group();
   const mugMat = makeClayMat('#A5C8E4', ownedMaterials, syncedMats, {
     roughness: 0.52,
   });
@@ -347,29 +324,23 @@ export function createCoffeeMugProp(
     roughness: 0.35,
   });
 
-  const bodyGeo = new THREE.CylinderGeometry(0.043, 0.038, 0.088, 22);
+  const bodyGeo = new THREE.CylinderGeometry(0.042, 0.037, 0.088, 22);
   ownedGeometries.add(bodyGeo);
   const body = new THREE.Mesh(bodyGeo, mugMat);
-  mugGroup.add(body);
+  group.add(body);
 
-  const coffeeGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.01, 18);
+  const coffeeGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.01, 18);
   ownedGeometries.add(coffeeGeo);
   const coffee = new THREE.Mesh(coffeeGeo, coffeeMat);
   coffee.position.set(0, 0.04, 0);
-  mugGroup.add(coffee);
+  group.add(coffee);
 
-  // C-handle oriented on +X (toward character's left palm/fingers)
-  const handleGeo = new THREE.TorusGeometry(0.023, 0.0075, 10, 18);
+  // C-handle oriented on +X (into character's left palm/fingers)
+  const handleGeo = new THREE.TorusGeometry(0.022, 0.0075, 10, 18);
   ownedGeometries.add(handleGeo);
   const handle = new THREE.Mesh(handleGeo, mugMat);
-  handle.position.set(0.042, 0, 0);
-  mugGroup.add(handle);
-
-  // Place handle right inside curled Hand_Grip fingers; mug sits upright in front of lips
-  mugGroup.position.set(-0.046, 0.004, -0.012);
-  mugGroup.rotation.set(0.18, 0.08, -0.06);
-  uprightFrame.add(mugGroup);
-  group.add(uprightFrame);
+  handle.position.set(0.04, 0, 0);
+  group.add(handle);
 
   group.visible = false;
   group.scale.setScalar(0.001);

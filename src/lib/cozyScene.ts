@@ -267,6 +267,7 @@ type ManagedCharacter = {
   id: CharacterId;
   holder: THREE.Group;
   model: THREE.Object3D;
+  handLeftSocket: THREE.Object3D | null;
   shadowDisc: THREE.Mesh;
   floorPropsGroup: THREE.Group;
   stoolProp: THREE.Group;
@@ -739,6 +740,36 @@ export function mountCozyRoomScene(
       if (activePropSpec.handMorph) {
         applyPropHandMorph(char.model, activePropSpec.handMorph, 1.0);
       }
+
+      // Track live Hand.L palm position in character-local space so held props stay
+      // 100% upright and locked inside the hand with zero glTF bone-roll drift
+      if (char.handLeftSocket && (char.phoneProp.visible || char.coffeeProp.visible)) {
+        char.holder.updateMatrixWorld(true);
+        const palmPos = new THREE.Vector3(0.002, 0.076, -0.001);
+        char.handLeftSocket.localToWorld(palmPos);
+        char.holder.worldToLocal(palmPos);
+
+        if (char.phoneProp.visible) {
+          // Nestled squarely inside cupped Hand_Phone palm, screen tilted back ~28 deg toward eyes
+          char.phoneProp.position.set(
+            palmPos.x - 0.006,
+            palmPos.y + 0.024,
+            palmPos.z + 0.012
+          );
+          char.phoneProp.rotation.set(-0.48, -0.14, 0.05);
+        }
+
+        if (char.coffeeProp.visible) {
+          // Nestled directly inside curled Hand_Grip hand; gently tilts toward lips at top of sip
+          const sipLift = THREE.MathUtils.clamp((palmPos.y - 0.8) / 0.14, 0, 1);
+          char.coffeeProp.position.set(
+            palmPos.x - 0.018,
+            palmPos.y + 0.01,
+            palmPos.z - 0.004
+          );
+          char.coffeeProp.rotation.set(sipLift * 0.22, -0.18, 0.02);
+        }
+      }
     }
 
     // Hover spring & warm shader highlight on clickable 3D objects
@@ -1047,7 +1078,7 @@ export function mountCozyRoomScene(
         floorPropsGroup.add(stoolProp, futonProp);
         scene.add(floorPropsGroup);
 
-        // Hand-socket interactive props attached directly to Hand.L bone
+        // Hand-socket interactive props driven by Hand.L palm world position in character space
         let handLeftSocket: THREE.Object3D | null = null;
         model.traverse((obj) => {
           if (!handLeftSocket && /^hand[._]?l$/i.test(obj.name)) {
@@ -1064,8 +1095,7 @@ export function mountCozyRoomScene(
           ownedMaterials,
           characterMaterials
         );
-        const socketTarget: THREE.Object3D = handLeftSocket ?? holder;
-        socketTarget.add(phoneProp, coffeeProp);
+        holder.add(phoneProp, coffeeProp);
 
         hotspotTargets.set(hotspotId, holder);
         hotspotBaseScales.set(hotspotId, holder.scale.clone());
@@ -1082,6 +1112,7 @@ export function mountCozyRoomScene(
           id,
           holder,
           model,
+          handLeftSocket,
           shadowDisc,
           floorPropsGroup,
           stoolProp,
