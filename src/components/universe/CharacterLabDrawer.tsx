@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -17,6 +17,7 @@ import {
   STUDIO_LINKS,
   SWEATER_SWATCHES,
 } from '@/data/cozyCatalog';
+import { playSquishyClayEntrance } from '@/lib/cozyModalMotion';
 import type { CharacterId, RecolorSwatch } from '@/types/universe.types';
 
 type CharacterLabDrawerProps = {
@@ -45,6 +46,20 @@ export function CharacterLabDrawer({
   onSelectSwatch,
 }: CharacterLabDrawerProps) {
   const [showAllClips, setShowAllClips] = useState(false);
+  const drawerRef = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !drawerRef.current) return;
+    const isDesktop =
+      typeof window !== 'undefined' && window.innerWidth >= 640;
+    const tl = playSquishyClayEntrance(
+      drawerRef.current,
+      isDesktop ? 'drawer-desktop' : 'drawer-mobile'
+    );
+    return () => {
+      tl.kill();
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -55,169 +70,178 @@ export function CharacterLabDrawer({
 
   return (
     <aside
+      ref={drawerRef}
       aria-label="Live Three.js Character Rig Playground"
-      className="fixed inset-x-3 bottom-20 z-30 max-h-[58vh] overflow-y-auto rounded-3xl cozy-hud-pill p-4 sm:inset-x-auto sm:bottom-20 sm:right-5 sm:top-20 sm:max-h-none sm:w-[348px] sm:p-5"
+      className="cozy-hud-pill fixed inset-x-3 bottom-20 z-30 flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl will-change-transform sm:inset-x-auto sm:bottom-20 sm:right-5 sm:top-20 sm:max-h-[calc(100dvh-10rem)] sm:w-[356px]"
     >
-      <div className="flex items-start justify-between gap-2 pb-3 border-b border-border">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-primary">
-            Live Three.js Rig Lab
-          </p>
-          <h2 className="font-display text-lg font-bold text-foreground">
-            {charMeta.name}{' '}
-            <span className="text-xs font-semibold text-muted-foreground">
-              ({charMeta.role})
+      {/* Pinned Header + Character Switcher */}
+      <div className="shrink-0 space-y-3 border-b border-border/80 bg-muted/30 px-4 pb-3.5 pt-4 sm:px-5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+              Live Three.js Rig Lab
+            </p>
+            <h2 className="font-display text-lg font-bold text-foreground">
+              {charMeta.name}{' '}
+              <span className="text-xs font-semibold text-muted-foreground">
+                ({charMeta.role})
+              </span>
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Live Character Lab"
+            className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border/75 bg-card/85 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Character Switcher */}
+        <div className="grid grid-cols-2 gap-2">
+          {(['raka', 'lila'] as const).map((id) => {
+            const item = SHOWCASE_CHARACTERS[id];
+            const selected = activeCharacter === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectCharacter(id)}
+                aria-pressed={selected}
+                className={`cozy-tactile-btn cursor-pointer rounded-2xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  selected
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border bg-card/80 text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <span className="block font-display text-sm font-bold leading-tight">
+                  {item.name}
+                </span>
+                <span className="block text-[11px] font-semibold opacity-85">
+                  {item.badge}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Scrollable Controls Body (Custom Cozy Pill Scrollbar) */}
+      <div className="cozy-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+        {/* Animation Clip Picker */}
+        <div data-clay-item className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+              <Play className="size-3.5 text-primary" aria-hidden="true" />
+              Animations (26 Clips)
             </span>
-          </h2>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Live Character Lab"
-          className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Character Switcher */}
-      <div className="mt-3.5 grid grid-cols-2 gap-2">
-        {(['raka', 'lila'] as const).map((id) => {
-          const item = SHOWCASE_CHARACTERS[id];
-          const selected = activeCharacter === id;
-          return (
             <button
-              key={id}
               type="button"
-              onClick={() => onSelectCharacter(id)}
-              aria-pressed={selected}
-              className={`cozy-tactile-btn cursor-pointer rounded-2xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                selected
-                  ? 'border-primary bg-primary/15 text-foreground'
-                  : 'border-border bg-card/70 text-muted-foreground hover:text-foreground'
-              }`}
+              onClick={() => setShowAllClips((prev) => !prev)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded text-xs font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="block font-display text-sm font-bold leading-tight">
-                {item.name}
-              </span>
-              <span className="block text-xs font-semibold opacity-85">
-                {item.badge}
-              </span>
+              <span>{showAllClips ? 'Show Less' : 'All 26'}</span>
+              {showAllClips ? (
+                <ChevronUp className="size-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="size-3.5" aria-hidden="true" />
+              )}
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      {/* Animation Clip Picker */}
-      <div className="mt-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-            <Play className="size-3.5 text-primary" aria-hidden="true" />
-            Animations (26 Clips)
+          <div className="flex flex-wrap gap-1.5">
+            {visibleClips.map((clip) => {
+              const active = activeClip === clip;
+              return (
+                <button
+                  key={clip}
+                  type="button"
+                  onClick={() => onSelectClip(clip)}
+                  aria-pressed={active}
+                  className={`cursor-pointer rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? 'bg-primary text-primary-foreground shadow-2xs'
+                      : 'bg-muted text-foreground hover:bg-accent'
+                  }`}
+                >
+                  {clip.replace(/_/g, ' ')}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 12 Synced Facial Expressions */}
+        <div data-clay-item className="space-y-2 border-t border-border/60 pt-3.5">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+            <Smile className="size-3.5 text-primary" aria-hidden="true" />
+            Synced Facial Morphs (12)
           </span>
-          <button
-            type="button"
-            onClick={() => setShowAllClips((prev) => !prev)}
-            className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-          >
-            <span>{showAllClips ? 'Show Less' : 'All 26'}</span>
-            {showAllClips ? (
-              <ChevronUp className="size-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="size-3.5" aria-hidden="true" />
-            )}
-          </button>
+          <div className="flex flex-wrap gap-1.5">
+            {(['Neutral', ...FACIAL_EXPRESSIONS] as const).map((expr) => {
+              const active = activeExpression === expr;
+              return (
+                <button
+                  key={expr}
+                  type="button"
+                  onClick={() => onSelectExpression(expr)}
+                  aria-pressed={active}
+                  className={`cursor-pointer rounded-xl px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? 'bg-primary text-primary-foreground shadow-2xs'
+                      : 'bg-muted text-foreground hover:bg-accent'
+                  }`}
+                >
+                  {expr.replace(/_/g, ' ')}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {visibleClips.map((clip) => {
-            const active = activeClip === clip;
-            return (
-              <button
-                key={clip}
-                type="button"
-                onClick={() => onSelectClip(clip)}
-                aria-pressed={active}
-                className={`cursor-pointer rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-foreground hover:bg-accent'
-                }`}
-              >
-                {clip.replace(/_/g, ' ')}
-              </button>
-            );
-          })}
+        {/* Instant Solid PBR Recoloring */}
+        <div data-clay-item className="space-y-2 border-t border-border/60 pt-3.5">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+              <Palette className="size-3.5 text-primary" aria-hidden="true" />
+              Zero-UV Sweater Recolor
+            </span>
+            <button
+              type="button"
+              onClick={() => onSelectSwatch(null)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded text-xs font-bold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {SWEATER_SWATCHES.map((swatch) => {
+              const active = activeSwatchId === swatch.id;
+              return (
+                <button
+                  key={swatch.id}
+                  type="button"
+                  onClick={() => onSelectSwatch(swatch)}
+                  aria-label={`Recolor sweater to ${swatch.label}`}
+                  aria-pressed={active}
+                  title={swatch.label}
+                  className={`size-8 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                    active
+                      ? 'scale-110 border-foreground ring-2 ring-primary/40'
+                      : 'border-card'
+                  }`}
+                  style={{ backgroundColor: swatch.sweaterHex }}
+                />
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* 12 Synced Facial Expressions */}
-      <div className="mt-4 space-y-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-          <Smile className="size-3.5 text-primary" aria-hidden="true" />
-          Synced Facial Morphs (12)
-        </span>
-        <div className="flex flex-wrap gap-1.5">
-          {(['Neutral', ...FACIAL_EXPRESSIONS] as const).map((expr) => {
-            const active = activeExpression === expr;
-            return (
-              <button
-                key={expr}
-                type="button"
-                onClick={() => onSelectExpression(expr)}
-                aria-pressed={active}
-                className={`cursor-pointer rounded-xl px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-muted text-foreground hover:bg-accent'
-                }`}
-              >
-                {expr.replace(/_/g, ' ')}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Instant Solid PBR Recoloring */}
-      <div className="mt-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-            <Palette className="size-3.5 text-primary" aria-hidden="true" />
-            Zero-UV Sweater Recolor
-          </span>
-          <button
-            type="button"
-            onClick={() => onSelectSwatch(null)}
-            className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-          >
-            <RotateCcw className="size-3" aria-hidden="true" />
-            <span>Reset</span>
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {SWEATER_SWATCHES.map((swatch) => {
-            const active = activeSwatchId === swatch.id;
-            return (
-              <button
-                key={swatch.id}
-                type="button"
-                onClick={() => onSelectSwatch(swatch)}
-                aria-label={`Recolor sweater to ${swatch.label}`}
-                aria-pressed={active}
-                title={swatch.label}
-                className={`size-8 cursor-pointer rounded-full border-2 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  active ? 'scale-110 border-foreground ring-2 ring-primary/40' : 'border-card'
-                }`}
-                style={{ backgroundColor: swatch.sweaterHex }}
-              />
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Direct Conversion CTA */}
-      <div className="mt-5 pt-3.5 border-t border-border space-y-2">
+      {/* Pinned Conversion CTA Footer */}
+      <div className="shrink-0 space-y-2 border-t border-border/80 bg-muted/30 px-4 py-3.5 sm:px-5">
         <p className="text-xs font-semibold text-muted-foreground">
           Test Raka&apos;s .glb + .fbx rig in your own project for $0:
         </p>
@@ -226,7 +250,7 @@ export function CharacterLabDrawer({
             href={STUDIO_LINKS.gumroadUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="cozy-tactile-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-primary-foreground"
+            className="cozy-tactile-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-primary-foreground shadow-xs"
           >
             <span>Gumroad</span>
             <ExternalLink className="size-3.5" aria-hidden="true" />

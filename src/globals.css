@@ -30,6 +30,8 @@
   --clay-shadow: #dfd0c4;
   --hud-surface: rgba(255, 253, 249, 0.88);
   --hud-border: rgba(212, 195, 184, 0.85);
+  --scrollbar-thumb: rgba(186, 159, 138, 0.68);
+  --scrollbar-thumb-hover: rgba(217, 119, 6, 0.85);
 }
 
 /* Cozy Universe Night Theme (Twilight Plum + Warm Lantern Gold) */
@@ -60,6 +62,8 @@
   --clay-shadow: #181427;
   --hud-surface: rgba(43, 37, 64, 0.88);
   --hud-border: rgba(94, 82, 134, 0.8);
+  --scrollbar-thumb: rgba(139, 124, 186, 0.58);
+  --scrollbar-thumb-hover: rgba(245, 158, 11, 0.88);
 }
 
 @theme inline {
@@ -228,6 +232,39 @@
 
 .no-native-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* Custom Cozy Pill Scrollbar — blends seamlessly with Day & Night clay surfaces */
+.cozy-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-gutter: stable;
+}
+
+.cozy-scrollbar::-webkit-scrollbar {
+  width: 10px;
+  height: 8px;
+}
+
+.cozy-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 10px 4px;
+}
+
+.cozy-scrollbar::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+  transition: background-color 180ms ease;
+}
+
+.cozy-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+.cozy-scrollbar::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

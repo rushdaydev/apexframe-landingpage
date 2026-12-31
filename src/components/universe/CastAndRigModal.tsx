@@ -1,5 +1,14 @@
-import { useState } from 'react';
-import { Check, Code2, Copy, Layers } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Bone,
+  Box,
+  Check,
+  Code2,
+  Copy,
+  Feather,
+  Layers,
+  Palette,
+} from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -18,19 +27,69 @@ import {
   SOCKET_BONES,
   THREEJS_QUICKSTART_SNIPPET,
 } from '@/data/cozyCatalog';
+import { playClayTabSwitch } from '@/lib/cozyModalMotion';
 
 type CastAndRigModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
+const RIG_STATS = [
+  {
+    label: 'Shared Rig',
+    value: '23 Bones',
+    sub: 'Grounded at Y = 0',
+    icon: Bone,
+  },
+  {
+    label: 'Mesh Budget',
+    value: '11.5k–14.7k',
+    sub: '9 skinned meshes',
+    icon: Box,
+  },
+  {
+    label: 'GLB Weight',
+    value: '1.55–1.66 MB',
+    sub: 'Clips & morphs baked',
+    icon: Feather,
+  },
+  {
+    label: 'Materials',
+    value: '21–31 PBR',
+    sub: 'Zero-UV recoloring',
+    icon: Palette,
+  },
+] as const;
+
 export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
   const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState('overview');
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const didMountTabRef = useRef(false);
 
   const familyCast = CHARACTER_ROSTER.filter((c) => c.category === 'family');
   const workplaceCast = CHARACTER_ROSTER.filter(
     (c) => c.category === 'workplace'
   );
+
+  useEffect(() => {
+    if (!open) {
+      didMountTabRef.current = false;
+      return;
+    }
+    if (!didMountTabRef.current) {
+      didMountTabRef.current = true;
+      return;
+    }
+    const panel = bodyRef.current?.querySelector<HTMLElement>(
+      '[data-state="active"]'
+    );
+    if (!panel) return;
+    const tween = playClayTabSwitch(panel);
+    return () => {
+      tween.kill();
+    };
+  }, [activeTab, open]);
 
   function handleCopySnippet() {
     navigator.clipboard
@@ -44,230 +103,341 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[86vh] max-w-3xl overflow-y-auto rounded-3xl border-2 border-border bg-card p-5 text-card-foreground sm:p-7">
-        <DialogHeader className="space-y-1.5 text-left">
-          <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-accent-foreground">
-            <Layers className="size-3.5 text-primary" aria-hidden="true" />
-            <span>Technical Specification · Vol. 01</span>
-          </div>
-          <DialogTitle className="font-display text-2xl font-bold sm:text-3xl">
-            24 Characters, 1 Rig &amp; 39 Animations
-          </DialogTitle>
-          <DialogDescription className="text-sm text-muted-foreground">
-            Engineered for lightweight Three.js animation pipelines (1.55–1.66 MB per animated .glb) and drop-in compatibility across Blender, Unity, Godot 4, and Unreal Engine.
-          </DialogDescription>
-        </DialogHeader>
-
-        {/* Engine Compatibility Badges */}
-        <div className="flex flex-wrap gap-2">
-          {ENGINE_BADGES.map((engine) => (
+      <DialogContent className="max-w-3xl">
+        {/* Pinned Header Band */}
+        <div className="shrink-0 border-b border-border/80 bg-muted/35 px-5 pb-4 pt-5 pr-14 sm:px-7">
+          <DialogHeader className="space-y-1.5">
             <div
-              key={engine.id}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/60 px-3 py-1.5 text-xs font-bold text-foreground"
+              data-clay-item
+              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-accent-foreground"
             >
-              <span>{engine.label}</span>
-              <span className="font-mono text-muted-foreground">
-                ({engine.format})
-              </span>
+              <Layers className="size-3.5 text-primary" aria-hidden="true" />
+              <span>Technical Specification · Vol. 01</span>
             </div>
-          ))}
+            <DialogTitle
+              data-clay-item
+              className="font-display text-2xl font-bold sm:text-[1.75rem]"
+            >
+              24 Characters, 1 Rig &amp; 39 Animations
+            </DialogTitle>
+            <DialogDescription
+              data-clay-item
+              className="text-xs leading-relaxed text-muted-foreground sm:text-sm"
+            >
+              Engineered for lightweight Three.js pipelines (1.55–1.66 MB per animated .glb) with drop-in support for Blender, Unity, Godot 4, and Unreal.
+            </DialogDescription>
+          </DialogHeader>
         </div>
 
-        {/* Core Technical Metrics */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          {[
-            { label: 'Shared Rig', value: '23 Bones', sub: 'Grounded at Y = 0' },
-            { label: 'Mesh Budget', value: '11.5k–14.7k', sub: 'Tris · 9 skinned meshes' },
-            { label: 'GLB Weight', value: '1.55–1.66 MB', sub: 'Clips & morphs baked' },
-            { label: 'Materials', value: '21–31 PBR', sub: 'Zero UV recoloring' },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-border bg-muted/45 p-3"
-            >
-              <div className="text-xs font-bold text-muted-foreground">
-                {stat.label}
-              </div>
-              <div className="font-display text-base font-bold text-foreground mt-0.5">
-                {stat.value}
-              </div>
-              <div className="text-xs text-muted-foreground">{stat.sub}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* 5-Line Three.js Quick-Start */}
-        <div className="rounded-2xl border border-border bg-muted/55 p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-foreground">
-              <Code2 className="size-4 text-primary" aria-hidden="true" />
-              Drop Into Three.js in 5 Lines
-            </span>
-            <button
-              type="button"
-              onClick={handleCopySnippet}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {copied ? (
-                <>
-                  <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="size-3.5" aria-hidden="true" />
-                  <span>Copy</span>
-                </>
-              )}
-            </button>
+        {/* Pinned Tabs + Clean Scrollable Body */}
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          <div
+            data-clay-item
+            className="shrink-0 border-b border-border/60 bg-card px-5 py-3 sm:px-7"
+          >
+            <TabsList className="grid w-full grid-cols-2 gap-1 rounded-2xl bg-muted/80 p-1 sm:grid-cols-4">
+              <TabsTrigger
+                value="overview"
+                className="cursor-pointer rounded-xl text-xs font-bold"
+              >
+                Overview &amp; Code
+              </TabsTrigger>
+              <TabsTrigger
+                value="family"
+                className="cursor-pointer rounded-xl text-xs font-bold"
+              >
+                Family (8)
+              </TabsTrigger>
+              <TabsTrigger
+                value="workplace"
+                className="cursor-pointer rounded-xl text-xs font-bold"
+              >
+                Workplace (16)
+              </TabsTrigger>
+              <TabsTrigger
+                value="clips"
+                className="cursor-pointer rounded-xl text-xs font-bold"
+              >
+                39 Clips &amp; Morphs
+              </TabsTrigger>
+            </TabsList>
           </div>
-          <pre className="overflow-x-auto rounded-xl bg-background/80 p-3 font-mono text-xs leading-relaxed text-foreground">
-            <code>{THREEJS_QUICKSTART_SNIPPET}</code>
-          </pre>
-          <p className="text-xs text-muted-foreground">
-            Prop socket bones ready out of the box:{' '}
-            <span className="font-mono font-semibold text-foreground">
-              {SOCKET_BONES.join(', ')}
-            </span>
-          </p>
-        </div>
 
-        {/* Roster & Animation Tabs */}
-        <Tabs defaultValue="family" className="w-full">
-          <TabsList className="grid w-full grid-cols-3 rounded-2xl bg-muted p-1">
-            <TabsTrigger value="family" className="rounded-xl text-xs font-bold">
-              Family (8)
-            </TabsTrigger>
-            <TabsTrigger value="workplace" className="rounded-xl text-xs font-bold">
-              Workplace (16)
-            </TabsTrigger>
-            <TabsTrigger value="clips" className="rounded-xl text-xs font-bold">
-              39 Clips &amp; Morphs
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="family" className="mt-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {familyCast.map((char) => (
-                <div
-                  key={char.id}
-                  className="flex items-center justify-between rounded-xl border border-border bg-muted/35 px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <span className="font-display text-sm font-bold text-foreground">
-                      {char.name}
-                    </span>{' '}
-                    <span className="text-muted-foreground">— {char.role}</span>
-                    <div className="text-xs text-muted-foreground capitalize">
-                      {char.ageTier} · {char.heightMeters.toFixed(2)} m
-                      {char.accessoryMorph ? ` · ${char.accessoryMorph}` : ''}
+          <div
+            ref={bodyRef}
+            className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7"
+          >
+            {/* Overview & Quick-Start Tab */}
+            <TabsContent value="overview" className="mt-0 space-y-5">
+              {/* Unified 4-Stat Bento Row */}
+              <div
+                data-clay-item
+                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+              >
+                {RIG_STATS.map((stat) => {
+                  const Icon = stat.icon;
+                  return (
+                    <div
+                      key={stat.label}
+                      className="rounded-2xl border border-border bg-muted/35 p-3.5 transition-colors hover:bg-muted/55"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                          {stat.label}
+                        </span>
+                        <span className="flex size-6 items-center justify-center rounded-lg bg-primary/12 text-primary">
+                          <Icon className="size-3.5" aria-hidden="true" />
+                        </span>
+                      </div>
+                      <div className="mt-2 font-display text-base font-bold text-foreground">
+                        {stat.value}
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {stat.sub}
+                      </div>
                     </div>
-                  </div>
-                  {char.inFreeSample ? (
-                    <span className="rounded-lg bg-primary/15 px-2 py-0.5 text-xs font-extrabold text-primary">
-                      Free $0
-                    </span>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="workplace" className="mt-3">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {workplaceCast.map((char) => (
-                <div
-                  key={char.id}
-                  className="flex items-center justify-between rounded-xl border border-border bg-muted/35 px-3.5 py-2.5 text-xs"
-                >
-                  <div>
-                    <span className="font-display text-sm font-bold text-foreground">
-                      {char.name}
-                    </span>{' '}
-                    <span className="text-muted-foreground">— {char.role}</span>
-                    <div className="text-xs text-muted-foreground capitalize">
-                      {char.ageTier} · {char.heightMeters.toFixed(2)} m
-                      {char.accessoryMorph ? ` · ${char.accessoryMorph}` : ''}
-                    </div>
-                  </div>
-                  {char.signatureClip ? (
-                    <span className="rounded-lg bg-accent px-2 py-0.5 font-mono text-xs font-semibold text-accent-foreground">
-                      {char.signatureClip}
-                    </span>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="clips" className="mt-3 space-y-3 text-xs">
-            <div className="rounded-2xl border border-border bg-muted/35 p-3.5 space-y-2">
-              <div className="font-bold text-foreground">
-                26 Everyday &amp; Drama Clips (All 24 Characters)
+                  );
+                })}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {EVERYDAY_ANIMATIONS.map((clip) => (
-                  <span
-                    key={clip}
-                    className="rounded-lg border border-border bg-card px-2 py-0.5 font-mono"
-                  >
-                    {clip}
+
+              {/* Single-Row Engine Compatibility Strip */}
+              <div data-clay-item className="space-y-2">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  Engine &amp; Format Compatibility
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                  {ENGINE_BADGES.map((engine) => (
+                    <div
+                      key={engine.id}
+                      className="flex flex-col justify-center rounded-xl border border-border bg-card px-3 py-2 text-center shadow-2xs"
+                    >
+                      <span className="truncate text-xs font-extrabold text-foreground">
+                        {engine.label.replace(' / WebGL', '').replace(' Engine', '')}
+                      </span>
+                      <span className="mt-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
+                        {engine.format}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 5-Line Three.js Quick-Start Card */}
+              <div
+                data-clay-item
+                className="overflow-hidden rounded-2xl border border-border bg-muted/40"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/60 px-4 py-2.5">
+                  <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    <Code2 className="size-4 text-primary" aria-hidden="true" />
+                    <span>Drop Into Three.js in 5 Lines</span>
                   </span>
+                  <button
+                    type="button"
+                    onClick={handleCopySnippet}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {copied ? (
+                      <>
+                        <Check
+                          className="size-3.5 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3.5" aria-hidden="true" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="cozy-scrollbar overflow-x-auto bg-background/75 px-4 py-3.5 font-mono text-xs leading-relaxed text-foreground">
+                  <code>{THREEJS_QUICKSTART_SNIPPET}</code>
+                </pre>
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-border/75 bg-muted/35 px-4 py-2.5 text-xs text-muted-foreground">
+                  <span className="font-semibold">Prop socket bones:</span>
+                  {SOCKET_BONES.map((bone) => (
+                    <span
+                      key={bone}
+                      className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground"
+                    >
+                      {bone}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </TabsContent>
+
+            {/* Family Cast Tab */}
+            <TabsContent value="family" className="mt-0">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {familyCast.map((char) => (
+                  <div
+                    key={char.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-muted/30 px-4 py-3 transition-colors hover:bg-muted/50"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent font-display text-sm font-bold text-accent-foreground">
+                        {char.name.slice(0, 1)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm">
+                          <span className="font-display font-bold text-foreground">
+                            {char.name}
+                          </span>{' '}
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            · {char.role}
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground capitalize">
+                          {char.ageTier} · {char.heightMeters.toFixed(2)} m
+                          {char.accessoryMorph ? ` · ${char.accessoryMorph}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    {char.inFreeSample ? (
+                      <span className="shrink-0 rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-extrabold text-primary">
+                        Free $0
+                      </span>
+                    ) : null}
+                  </div>
                 ))}
               </div>
-            </div>
+            </TabsContent>
 
-            <div className="rounded-2xl border border-border bg-muted/35 p-3.5 space-y-2">
-              <div className="font-bold text-foreground">
-                13 Looping 4s Occupation Clips (Across 14 Workplace Roles)
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {JOB_ANIMATIONS.map((clip) => (
-                  <span
-                    key={clip}
-                    className="rounded-lg border border-border bg-card px-2 py-0.5 font-mono"
+            {/* Workplace Cast Tab */}
+            <TabsContent value="workplace" className="mt-0">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {workplaceCast.map((char) => (
+                  <div
+                    key={char.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-muted/30 px-4 py-3 transition-colors hover:bg-muted/50"
                   >
-                    {clip}
-                  </span>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent font-display text-sm font-bold text-accent-foreground">
+                        {char.name.slice(0, 1)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm">
+                          <span className="font-display font-bold text-foreground">
+                            {char.name}
+                          </span>{' '}
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            · {char.role}
+                          </span>
+                        </div>
+                        <div className="text-xs text-muted-foreground capitalize">
+                          {char.ageTier} · {char.heightMeters.toFixed(2)} m
+                          {char.accessoryMorph ? ` · ${char.accessoryMorph}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    {char.signatureClip ? (
+                      <span className="shrink-0 rounded-lg border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                        {char.signatureClip}
+                      </span>
+                    ) : null}
+                  </div>
                 ))}
               </div>
-            </div>
+            </TabsContent>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-muted/35 p-3.5 space-y-2">
-                <div className="font-bold text-foreground">
-                  12 Synced Facial Expressions
+            {/* Clips & Morphs Tab */}
+            <TabsContent value="clips" className="mt-0 space-y-4 text-xs">
+              <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-foreground">
+                    26 Everyday &amp; Drama Clips
+                  </span>
+                  <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
+                    All 24 Characters
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {FACIAL_EXPRESSIONS.map((m) => (
+                  {EVERYDAY_ANIMATIONS.map((clip) => (
                     <span
-                      key={m}
-                      className="rounded-lg border border-border bg-card px-2 py-0.5 font-mono"
+                      key={clip}
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
                     >
-                      {m}
+                      {clip}
                     </span>
                   ))}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-muted/35 p-3.5 space-y-2">
-                <div className="font-bold text-foreground">
-                  6 Hand Pose Morphs (+ Pack_Off)
+              <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-foreground">
+                    13 Looping 4s Occupation Clips
+                  </span>
+                  <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
+                    14 Workplace Roles
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {HAND_MORPHS.map((m) => (
+                  {JOB_ANIMATIONS.map((clip) => (
                     <span
-                      key={m}
-                      className="rounded-lg border border-border bg-card px-2 py-0.5 font-mono"
+                      key={clip}
+                      className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
                     >
-                      {m}
+                      {clip}
                     </span>
                   ))}
                 </div>
               </div>
-            </div>
-          </TabsContent>
+
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2.5">
+                  <div className="font-display text-sm font-bold text-foreground">
+                    12 Synced Facial Expressions
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {FACIAL_EXPRESSIONS.map((m) => (
+                      <span
+                        key={m}
+                        className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
+                      >
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-2.5">
+                  <div className="font-display text-sm font-bold text-foreground">
+                    6 Hand Pose Morphs (+ Pack_Off)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {HAND_MORPHS.map((m) => (
+                      <span
+                        key={m}
+                        className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
+                      >
+                        {m}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </TabsContent>
+          </div>
         </Tabs>
+
+        {/* Pinned Footer Bar */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/30 px-5 py-3 text-xs text-muted-foreground sm:px-7">
+          <span className="font-semibold">
+            100% shared 23-bone rig — swap any character model without retargeting.
+          </span>
+          <span className="font-mono text-[11px] font-bold text-foreground">
+            24 Cast · 39 Clips · 18 Morphs
+          </span>
+        </div>
       </DialogContent>
     </Dialog>
   );

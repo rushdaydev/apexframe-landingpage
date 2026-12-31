@@ -1062,7 +1062,7 @@ def build_cozy_room_v2():
     ]
     prop_pet = join_objects(pet_parts, "Prop_PetCorner", pivot=(pet_x, pet_y, 0.0))
 
-    # 13. Left Exterior 3D Wooden Hanging Signpost (4 Separate Clickable Planks with Wood Grain!)
+    # 13. Left Exterior 3D Wooden Hanging Signpost (4 Full Solid Planks mounted IN FRONT of the vertical pole!)
     sign_specs = [
         ("Sign_Packs",  "PACKS",      1.98,  0.028),
         ("Sign_Cast",   "CAST & RIG", 1.62, -0.024),
@@ -1073,22 +1073,26 @@ def build_cozy_room_v2():
     yaw = math.radians(-34)
     nx = math.cos(yaw)
     ny = math.sin(yaw)
+    # Offset plank cleanly forward along its outward normal so the vertical pole sits strictly BEHIND the planks
+    plank_offset = 0.095
+    plank_cx = post_x + nx * plank_offset
+    plank_cy = post_y + ny * plank_offset
     for s_name, s_label, sz, tilt_x in sign_specs:
         plank = create_box(
             f"{s_name}_Plank",
-            (0.085, 0.82, 0.255),
-            (post_x + 0.04, post_y, sz),
+            (0.085, 0.84, 0.255),
+            (plank_cx, plank_cy, sz),
             (tilt_x, 0.0, yaw),
             mat=mats["sign_wood"],
             bevel=0.026,
             segments=4,
         )
-        tx = post_x + 0.04 + nx * 0.048
-        ty = post_y + ny * 0.048
+        tx = plank_cx + nx * 0.048
+        ty = plank_cy + ny * 0.048
         text_rot = (math.pi / 2 + tilt_x, 0.0, math.pi / 2 + yaw)
         font_sz = 0.118 if len(s_label) <= 6 else 0.096
         txt_mesh = create_3d_text(s_label, (tx, ty, sz), text_rot, font_sz, 0.013, mats["sign_text"], bevel=0.0045)
-        sign_objs.append(join_objects([plank, txt_mesh], s_name, pivot=(post_x + 0.04, post_y, sz)))
+        sign_objs.append(join_objects([plank, txt_mesh], s_name, pivot=(plank_cx, plank_cy, sz)))
 
     # Join static groups cleanly into bake groups (Atlas 1 Room, Atlas 2 Props, Atlas 3 Infinity Cyclorama)
     stage_room = join_objects(room_parts, "Stage_Room", pivot=(0.0, 0.0, 0.0))
