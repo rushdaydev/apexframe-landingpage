@@ -751,11 +751,11 @@ export function mountCozyRoomScene(
 
         if (char.phoneProp.visible) {
           // Sit cleanly on the -X palm opening so Hand_Phone fingertips grip the right edge
-          // without slicing through the back/camera or grazing the nose during head nod
+          // without slicing through the back/camera or grazing the nose at deepest head nod
           char.phoneProp.position.set(
             palmPos.x - 0.038,
-            palmPos.y + 0.01,
-            palmPos.z + 0.018
+            palmPos.y - 0.008,
+            palmPos.z + 0.026
           );
           char.phoneProp.rotation.set(-0.42, -0.18, 0.06);
         }
