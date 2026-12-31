@@ -224,6 +224,113 @@ def make_mossy_pebble_mat(name):
     return mat
 
 
+def make_backdrop_mat(name):
+    """Matte infinity photography cyclorama material (Roughness 1.0) with soft blush-to-lavender gradient."""
+    mat = bpy.data.materials.new(name=name)
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 1.0
+    bsdf.inputs["Metallic"].default_value = 0.0
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.0
+
+    geom = nt.nodes.new("ShaderNodeNewGeometry")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+
+    # Blend gently from warm cream-blush on the floor/left to dreamy lavender-periwinkle rising up the cove
+    map_z = nt.nodes.new("ShaderNodeMapRange")
+    map_z.inputs["From Min"].default_value = -0.5
+    map_z.inputs["From Max"].default_value = 14.0
+    map_z.inputs["To Min"].default_value = 0.0
+    map_z.inputs["To Max"].default_value = 1.0
+
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = hex_to_rgba("#F1E5EC")
+    e_mid = ramp.color_ramp.elements.new(0.45)
+    e_mid.color = hex_to_rgba("#DFD2EC")
+    ramp.color_ramp.elements[2].position = 1.0
+    ramp.color_ramp.elements[2].color = hex_to_rgba("#B4B6DE")
+
+    nt.links.new(geom.outputs["Position"], sep.inputs["Vector"])
+    nt.links.new(sep.outputs["Z"], map_z.inputs["Value"])
+    nt.links.new(map_z.outputs["Result"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def create_infinity_cyclorama(name, mat, floor_z=-0.505, flat_r=12.5, curve_r=20.0, segs=64):
+    """
+    Seamless circular photography studio cyclorama (flat floor smoothly curving up
+    into a 20m tall soft cove wall) with continuous radial planar UVs (zero UV seams!).
+    """
+    import bmesh
+
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+
+    # Ring profile: center + concentric flat floor rings + smooth quarter-circle upward cove rings
+    ring_profiles = []
+    for k in range(1, 7):
+        r = flat_r * (k / 6.0)
+        ring_profiles.append((r, floor_z))
+    cove_steps = 14
+    for k in range(1, cove_steps + 1):
+        theta = (math.pi / 2.0) * (k / cove_steps)
+        r = flat_r + curve_r * math.sin(theta)
+        z = floor_z + curve_r * (1.0 - math.cos(theta))
+        ring_profiles.append((r, z))
+
+    center_v = bm.verts.new((0.0, 0.0, floor_z))
+    rings = []
+    for r, z in ring_profiles:
+        ring = []
+        for s in range(segs):
+            ang = (2.0 * math.pi * s) / segs
+            ring.append(bm.verts.new((r * math.cos(ang), r * math.sin(ang), z)))
+        rings.append(ring)
+
+    # Center fan (CCW looking from +Z so normals point UP/INWARD toward room & camera!)
+    first_ring = rings[0]
+    for s in range(segs):
+        v1 = first_ring[s]
+        v2 = first_ring[(s + 1) % segs]
+        bm.faces.new((center_v, v1, v2))
+
+    # Quad strips between rings
+    for r_i in range(len(rings) - 1):
+        r0 = rings[r_i]
+        r1 = rings[r_i + 1]
+        for s in range(segs):
+            sn = (s + 1) % segs
+            bm.faces.new((r0[s], r1[s], r1[sn], r0[sn]))
+
+    bm.normal_update()
+
+    # Continuous seamless top-down radial UV mapping (no seam cuts anywhere on the studio floor/cove!)
+    max_extent = (flat_r + curve_r) * 1.04
+    for face in bm.faces:
+        face.smooth = True
+        for loop in face.loops:
+            co = loop.vert.co
+            u = 0.5 + co.x / (2.0 * max_extent)
+            v = 0.5 + co.y / (2.0 * max_extent)
+            loop[uv_layer].uv = (max(0.005, min(0.995, u)), max(0.005, min(0.995, v)))
+
+    bm.to_mesh(mesh)
+    bm.free()
+    obj.data.materials.append(mat)
+    return obj
+
+
 def set_smooth(obj):
     if obj.type != "MESH":
         return
@@ -412,6 +519,7 @@ def create_catenary_lights(p0, p1, sag, count, wire_mat, bulb_mat):
 def build_cozy_room_v2():
     mats = {
         # Surfaces & Structure
+        "backdrop": make_backdrop_mat("M_Backdrop"),
         "pond": make_clay_mat("M_Pond", "#ABD5F7", ao_tint_hex="#7BAED6", ao_strength=0.18, roughness=0.38),
         "plinth": make_clay_mat("M_Plinth", "#FCF7F5", ao_tint_hex="#D5C0BA", ao_strength=0.22, roughness=0.80),
         "wall": make_clay_mat("M_Wall", "#FFF9F8", ao_tint_hex="#DFC7CB", ao_strength=0.24, ao_dist=0.65, roughness=0.84),
@@ -966,9 +1074,10 @@ def build_cozy_room_v2():
         txt_mesh = create_3d_text(s_label, (tx, ty, sz), text_rot, font_sz, 0.013, mats["sign_text"], bevel=0.0045)
         sign_objs.append(join_objects([plank, txt_mesh], s_name, pivot=(post_x + 0.04, post_y, sz)))
 
-    # Join static groups cleanly into 2 bake groups (Atlas 1 vs Atlas 2!)
+    # Join static groups cleanly into bake groups (Atlas 1 Room, Atlas 2 Props, Atlas 3 Infinity Cyclorama)
     stage_room = join_objects(room_parts, "Stage_Room", pivot=(0.0, 0.0, 0.0))
     stage_furniture = join_objects(prop_parts, "Stage_Furniture", pivot=(0.0, 0.0, 0.0))
+    stage_backdrop = create_infinity_cyclorama("Stage_Backdrop", mats["backdrop"], floor_z=-0.505)
 
     # 14. Anchor Empties for Lila, Raka & Lab Center
     def add_empty(name, loc):
@@ -992,7 +1101,8 @@ def build_cozy_room_v2():
         prop_pet,
         *sign_objs,
     ]
-    return atlas_room, atlas_props, [window_glow, string_lights], mats
+    atlas_backdrop = [stage_backdrop]
+    return atlas_room, atlas_props, atlas_backdrop, [window_glow, string_lights], mats
 
 
 def setup_world_and_lights(mode="day", mats=None):
@@ -1041,18 +1151,28 @@ def setup_world_and_lights(mode="day", mats=None):
         return lobj
 
     if mode == "day":
-        # Dimensional Pixar/Sooah lighting: low cool-lilac world ambient + dominant warm directional key!
-        # Creates creamy soft-edged cast shadows & clear lit-vs-shadow sculpting (not flat!).
-        bg.inputs["Color"].default_value = hex_to_rgba("#DFD2EE")
-        bg.inputs["Strength"].default_value = 0.42
-        # Primary warm sunlight angled across the room from upper front-right -> crisp yet buttery 18 deg penumbra!
-        add_sun("Sun_KeyDay", (46, 12, 34), energy=2.85, color_hex="#FFF1DC", angle_deg=18.0)
-        # Focused warm key boost from upper-right to sculpt chair, desk, drawers & cat bed
-        add_area("Key_Day", (4.6, -2.6, 5.4), (-0.4, 0.2, 0.6), energy=220, color_hex="#FFF5E6", size=2.1)
-        # Gentle cool-lavender shadow fill from left-front (5:1 key-to-fill ratio keeps rich shadow depth!)
-        add_area("Fill_Day", (-4.8, -5.0, 3.4), (0.0, 0.2, 0.9), energy=95, color_hex="#E6D8F8", size=5.2)
-        # Soft sunlight beam entering through the right window casting subtle sill & blind shadows
-        add_area("Window_Day", (1.0, 2.9, 1.9), (-0.5, -0.1, 0.4), energy=155, color_hex="#FFEFC8", size=1.1)
+        # Authentic Sooah's Room Folio dawn sky lighting:
+        # Blender 5.3 MULTIPLE_SCATTERING atmospheric sky dome (warm dawn horizon + cool lavender sky)
+        # + 1 clean soft directional Sun casting gentle shadow to the LEFT across the infinity cyclorama
+        # + 1 subtle pastel pink accent point light near the PC/monitor!
+        sky = nt.nodes.new("ShaderNodeTexSky")
+        sky.sky_type = "MULTIPLE_SCATTERING"
+        sky.sun_disc = False
+        sky.sun_elevation = math.radians(17.0)
+        sky.sun_rotation = math.radians(220.0)
+        sky.air_density = 1.35
+        sky.aerosol_density = 1.65
+        sky.ozone_density = 3.4
+        bg.inputs["Strength"].default_value = 0.24
+        nt.links.new(sky.outputs["Color"], bg.inputs["Color"])
+
+        # Dominant soft golden dawn sun shining from front-right -> casts buttery shadow to left across cyclorama!
+        add_sun("Sun_DawnKey", (54, 10, 52), energy=2.75, color_hex="#FFF1DC", angle_deg=15.0)
+        # Subtle warm sunlight streaming through right window
+        add_area("Window_Day", (1.0, 2.9, 1.9), (-0.5, -0.1, 0.4), energy=120, color_hex="#FFF1D0", size=1.2)
+        # Signature Andrew Woan soft pastel pink accent near PC/monitor corner
+        add_point("Accent_PinkPC", (-1.15, 0.85, 1.25), energy=12, color_hex="#FF75EC", radius=0.25)
+
         if mats:
             mats["lamp_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.45
             mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_to_rgba("#FFF6DC")
@@ -1223,54 +1343,64 @@ def render_preview(filename, include_chars=False):
 
 def main():
     clear_scene()
-    atlas_room, atlas_props, _emissive, mats = build_cozy_room_v2()
+    atlas_room, atlas_props, atlas_backdrop, _emissive, mats = build_cozy_room_v2()
 
-    # Creamy AgX calibration with Medium High Contrast so soft shadows have real sculptural depth
+    # Exact Andrew Woan Before Baking.blend color management: AgX, Look=None, Exposure=0.0
     scene = bpy.context.scene
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Medium High Contrast"
-    scene.view_settings.exposure = 0.22
+    scene.view_settings.look = "None"
+    scene.view_settings.exposure = 0.0
+    scene.view_settings.gamma = 1.0
 
-    print("[CozyStage V2] Unwrapping Dual 2048px UV Atlases (Room + Props)...", flush=True)
+    print("[CozyStage V3] Unwrapping Room & Props 2048px Atlases (Backdrop uses seamless radial UVs)...", flush=True)
     unwrap_group(atlas_room)
     unwrap_group(atlas_props)
 
-    # 1. DAY Cycles Bakes (Dual 2048px) + QA Render
-    print("[CozyStage V2] Baking Day Cycles lightmaps...", flush=True)
+    # 1. DAY Cycles Bakes (Room + Props + Infinity Cyclorama) + QA Render
+    print("[CozyStage V3] Baking Day Cycles lightmaps...", flush=True)
     setup_world_and_lights("day", mats)
     room_day_img = bake_group_to_image(
         atlas_room, "RoomDayBaked", os.path.join(STAGE_DIR, "stage-room-day.webp"), res=2048, samples=32
     )
-    print("[CozyStage V2] Saved stage-room-day.webp", flush=True)
+    print("[CozyStage V3] Saved stage-room-day.webp", flush=True)
     props_day_img = bake_group_to_image(
         atlas_props, "PropsDayBaked", os.path.join(STAGE_DIR, "stage-props-day.webp"), res=2048, samples=32
     )
-    print("[CozyStage V2] Saved stage-props-day.webp", flush=True)
+    print("[CozyStage V3] Saved stage-props-day.webp", flush=True)
+    backdrop_day_img = bake_group_to_image(
+        atlas_backdrop, "BackdropDayBaked", os.path.join(STAGE_DIR, "stage-backdrop-day.webp"), res=1024, samples=28
+    )
+    print("[CozyStage V3] Saved stage-backdrop-day.webp", flush=True)
     render_preview(os.path.join(IMAGES_DIR, "cozy-room-day.png"), include_chars=True)
 
-    # 2. NIGHT Cycles Bakes (Dual 2048px) + QA Render
-    print("[CozyStage V2] Baking Night Cycles lightmaps...", flush=True)
+    # 2. NIGHT Cycles Bakes (Room + Props + Infinity Cyclorama) + QA Render
+    print("[CozyStage V3] Baking Night Cycles lightmaps...", flush=True)
     setup_world_and_lights("night", mats)
     bake_group_to_image(
         atlas_room, "RoomNightBaked", os.path.join(STAGE_DIR, "stage-room-night.webp"), res=2048, samples=32
     )
-    print("[CozyStage V2] Saved stage-room-night.webp", flush=True)
+    print("[CozyStage V3] Saved stage-room-night.webp", flush=True)
     bake_group_to_image(
         atlas_props, "PropsNightBaked", os.path.join(STAGE_DIR, "stage-props-night.webp"), res=2048, samples=32
     )
-    print("[CozyStage V2] Saved stage-props-night.webp", flush=True)
+    print("[CozyStage V3] Saved stage-props-night.webp", flush=True)
+    bake_group_to_image(
+        atlas_backdrop, "BackdropNightBaked", os.path.join(STAGE_DIR, "stage-backdrop-night.webp"), res=1024, samples=28
+    )
+    print("[CozyStage V3] Saved stage-backdrop-night.webp", flush=True)
     render_preview(os.path.join(IMAGES_DIR, "cozy-room-night.png"), include_chars=True)
 
-    # 3. Export clean GLB with 2 distinct named baked material slots (MAT_RoomBaked + MAT_PropsBaked)
+    # 3. Export clean GLB with 3 distinct named baked material slots
     for obj in list(bpy.data.objects):
         if obj.type in ("LIGHT", "CAMERA"):
             bpy.data.objects.remove(obj, do_unlink=True)
 
     assign_atlas_material(atlas_room, "MAT_RoomBaked", room_day_img)
     assign_atlas_material(atlas_props, "MAT_PropsBaked", props_day_img)
+    assign_atlas_material(atlas_backdrop, "MAT_BackdropBaked", backdrop_day_img)
 
     glb_path = os.path.join(STAGE_DIR, "cozy-room-stage.glb")
-    print(f"[CozyStage V2] Exporting {glb_path}...")
+    print(f"[CozyStage V3] Exporting {glb_path}...", flush=True)
     bpy.ops.export_scene.gltf(
         filepath=glb_path,
         export_format="GLB",
@@ -1280,7 +1410,7 @@ def main():
         export_image_quality=85,
         export_materials="EXPORT",
     )
-    print("[CozyStage V2] Done! Exported GLB + Dual 2048px Day/Night atlases + QA renders.")
+    print("[CozyStage V3] Done! Exported GLB + Room/Props/Backdrop Day & Night atlases + QA renders.", flush=True)
 
 
 if __name__ == "__main__":

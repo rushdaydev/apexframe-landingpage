@@ -64,6 +64,8 @@ const ROOM_DAY_TEX_URL = '/models/stage/stage-room-day.webp';
 const ROOM_NIGHT_TEX_URL = '/models/stage/stage-room-night.webp';
 const PROPS_DAY_TEX_URL = '/models/stage/stage-props-day.webp';
 const PROPS_NIGHT_TEX_URL = '/models/stage/stage-props-night.webp';
+const BACKDROP_DAY_TEX_URL = '/models/stage/stage-backdrop-day.webp';
+const BACKDROP_NIGHT_TEX_URL = '/models/stage/stage-backdrop-night.webp';
 
 const CAMERA_PRESETS: Record<
   CameraFocusPreset,
@@ -118,15 +120,9 @@ const BAKED_STAGE_FRAGMENT = `
   void main() {
     vec4 dayCol = texture2D(uDayMap, vUv);
     vec4 nightCol = texture2D(uNightMap, vUv);
-    // Deepen cozy twilight shadow tones while preserving warm lantern/fairy-light glow
-    float lum = dot(nightCol.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 stylizedNight = mix(
-      nightCol.rgb * vec3(0.62, 0.58, 0.76),
-      nightCol.rgb * vec3(1.06, 0.98, 0.92),
-      smoothstep(0.45, 0.85, lum)
-    );
-    vec3 col = mix(dayCol.rgb, stylizedNight, uNightMix);
-    col += vec3(0.09, 0.075, 0.06) * uHoverBoost;
+    // Pure linear mix preserving Blender AgX baked highlights & shadows (no double-tonemapping)
+    vec3 col = mix(dayCol.rgb, nightCol.rgb, uNightMix);
+    col += vec3(0.08, 0.065, 0.055) * uHoverBoost;
     gl_FragColor = vec4(col, 1.0);
     #include <colorspace_fragment>
   }
@@ -289,11 +285,12 @@ export function mountCozyRoomScene(
   const initialHeight = Math.max(container.clientHeight, 320);
 
   const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#D9CAD1');
   const camera = new THREE.PerspectiveCamera(
     32,
     initialWidth / initialHeight,
     0.1,
-    60
+    180
   );
   const initialOverview = getResponsivePreset(
     'overview',
@@ -305,12 +302,11 @@ export function mountCozyRoomScene(
 
   const renderer = new THREE.WebGLRenderer({
     antialias: !isSoftwareGl,
-    alpha: true,
     powerPreference: 'high-performance',
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.98;
+  // Keep NoToneMapping like sooahs-room-folio so Cycles AgX bakes are not double-tonemapped
+  renderer.toneMapping = THREE.NoToneMapping;
   renderer.setPixelRatio(
     isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
   );
@@ -338,22 +334,23 @@ export function mountCozyRoomScene(
   controls.dampingFactor = 0.065;
   controls.enablePan = false;
   controls.minDistance = 2.6;
-  controls.maxDistance = 17.5;
-  controls.minPolarAngle = 0.35;
-  controls.maxPolarAngle = Math.PI / 2 - 0.06;
-  controls.minAzimuthAngle = -0.35;
-  controls.maxAzimuthAngle = Math.PI * 0.72;
+  controls.maxDistance = 16.5;
+  controls.minPolarAngle = 0.25;
+  controls.maxPolarAngle = Math.PI / 2 - 0.04;
+  // Match sooahs-room-folio front-quadrant azimuth lock so camera never reveals cutaway backs
+  controls.minAzimuthAngle = 0.02;
+  controls.maxAzimuthAngle = Math.PI / 2 - 0.02;
   controls.update();
 
-  // Calibrated soft 3-point lights for dynamic PBR characters (Lila & Raka)
-  const hemiLight = new THREE.HemisphereLight('#FFF5EC', '#D6C4DF', 1.15);
+  // Calibrated soft 3-point lights for dynamic PBR characters (tuned for NoToneMapping balance)
+  const hemiLight = new THREE.HemisphereLight('#FFF4EA', '#CFC1DE', 0.92);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFF3E3', 1.35);
-  keyLight.position.set(4.6, 6.2, 4.8);
+  const keyLight = new THREE.DirectionalLight('#FFF1DC', 0.96);
+  keyLight.position.set(5.0, 5.8, 4.4);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#F5DFF5', 0.68);
+  const rimLight = new THREE.DirectionalLight('#E8DAF6', 0.48);
   rimLight.position.set(-4.2, 3.8, -3.5);
   scene.add(rimLight);
 
@@ -679,7 +676,7 @@ export function mountCozyRoomScene(
   const gltfLoader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
 
-  const totalSteps = 7;
+  const totalSteps = 9;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -690,7 +687,7 @@ export function mountCozyRoomScene(
 
   Promise.all([
     loadGltf(gltfLoader, STAGE_GLB_URL).then((g) => {
-      reportStep('Loading Blender V2 room diorama...');
+      reportStep('Loading Blender V3 room & cyclorama...');
       return g;
     }),
     loadTexture(texLoader, ROOM_DAY_TEX_URL).then((t) => {
@@ -709,6 +706,14 @@ export function mountCozyRoomScene(
       reportStep('Loading Cycles Night prop atlas...');
       return t;
     }),
+    loadTexture(texLoader, BACKDROP_DAY_TEX_URL).then((t) => {
+      reportStep('Loading studio cyclorama (Day)...');
+      return t;
+    }),
+    loadTexture(texLoader, BACKDROP_NIGHT_TEX_URL).then((t) => {
+      reportStep('Loading studio cyclorama (Night)...');
+      return t;
+    }),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.raka.modelUrl).then((g) => {
       reportStep('Rigging Raka (26 clips)...');
       return g;
@@ -718,12 +723,24 @@ export function mountCozyRoomScene(
       return g;
     }),
   ])
-    .then(([stageGltf, roomDayTex, roomNightTex, propsDayTex, propsNightTex, rakaGltf, lilaGltf]) => {
+    .then(([
+      stageGltf,
+      roomDayTex,
+      roomNightTex,
+      propsDayTex,
+      propsNightTex,
+      backdropDayTex,
+      backdropNightTex,
+      rakaGltf,
+      lilaGltf,
+    ]) => {
       if (disposed) {
         roomDayTex.dispose();
         roomNightTex.dispose();
         propsDayTex.dispose();
         propsNightTex.dispose();
+        backdropDayTex.dispose();
+        backdropNightTex.dispose();
         return;
       }
 
@@ -731,6 +748,8 @@ export function mountCozyRoomScene(
       ownedTextures.add(roomNightTex);
       ownedTextures.add(propsDayTex);
       ownedTextures.add(propsNightTex);
+      ownedTextures.add(backdropDayTex);
+      ownedTextures.add(backdropNightTex);
 
       const stageRoot = stageGltf.scene;
       scene.add(stageRoot);
@@ -762,14 +781,17 @@ export function mountCozyRoomScene(
 
       const sharedRoomMat = makeBakedMat(roomDayTex, roomNightTex);
       const sharedPropsMat = makeBakedMat(propsDayTex, propsNightTex);
+      const sharedBackdropMat = makeBakedMat(backdropDayTex, backdropNightTex);
 
-      const usesRoomAtlas = (node: THREE.Object3D): boolean => {
-        if (node.name === 'Stage_Room') return true;
+      const resolveStaticAtlasMat = (node: THREE.Object3D): THREE.ShaderMaterial => {
+        if (node.name === 'Stage_Backdrop') return sharedBackdropMat;
+        if (node.name === 'Stage_Room') return sharedRoomMat;
         if (node instanceof THREE.Mesh) {
           const mat = Array.isArray(node.material) ? node.material[0] : node.material;
-          if (mat && mat.name === 'MAT_RoomBaked') return true;
+          if (mat?.name === 'MAT_BackdropBaked') return sharedBackdropMat;
+          if (mat?.name === 'MAT_RoomBaked') return sharedRoomMat;
         }
-        return false;
+        return sharedPropsMat;
       };
 
       let spotLila = new THREE.Vector3(-0.58, 0, -0.44);
@@ -833,7 +855,7 @@ export function mountCozyRoomScene(
         }
 
         if (node instanceof THREE.Mesh && !node.userData.hotspotId) {
-          node.material = usesRoomAtlas(node) ? sharedRoomMat : sharedPropsMat;
+          node.material = resolveStaticAtlasMat(node);
         }
       });
 
@@ -1052,8 +1074,20 @@ export function mountCozyRoomScene(
         b: targetHemiGround.b,
         duration: dur,
       });
+      const targetSceneBg = new THREE.Color(
+        mood === 'night' ? '#1B162E' : '#D9CAD1'
+      );
+      if (scene.background instanceof THREE.Color) {
+        gsap.to(scene.background, {
+          r: targetSceneBg.r,
+          g: targetSceneBg.g,
+          b: targetSceneBg.b,
+          duration: dur,
+        });
+      }
+
       gsap.to(hemiLight, {
-        intensity: mood === 'night' ? 0.62 : 1.15,
+        intensity: mood === 'night' ? 0.52 : 0.92,
         duration: dur,
       });
       gsap.to(keyLight.color, {
@@ -1063,7 +1097,7 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(keyLight, {
-        intensity: mood === 'night' ? 1.05 : 1.35,
+        intensity: mood === 'night' ? 0.78 : 0.96,
         duration: dur,
       });
       gsap.to(rimLight.color, {
@@ -1073,7 +1107,7 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(rimLight, {
-        intensity: mood === 'night' ? 0.85 : 0.68,
+        intensity: mood === 'night' ? 0.65 : 0.48,
         duration: dur,
       });
 
