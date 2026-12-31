@@ -148,10 +148,10 @@ function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = 192;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(96, 96, 16, 96, 96, 92);
-    grad.addColorStop(0, 'rgba(65, 45, 58, 0.32)');
-    grad.addColorStop(0.55, 'rgba(65, 45, 58, 0.12)');
-    grad.addColorStop(1, 'rgba(65, 45, 58, 0)');
+    const grad = ctx.createRadialGradient(96, 96, 14, 96, 96, 92);
+    grad.addColorStop(0, 'rgba(62, 42, 52, 0.44)');
+    grad.addColorStop(0.52, 'rgba(62, 42, 52, 0.16)');
+    grad.addColorStop(1, 'rgba(62, 42, 52, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 192, 192);
   }
@@ -179,10 +179,10 @@ function adaptCharacterMaterials(
 
       const mat = src.clone();
       mat.metalness = 0;
-      mat.envMapIntensity = 0.28;
+      mat.envMapIntensity = 0.24;
       // Preserve eye sparkle smoothness while keeping clay clothes soft and matte like Cycles
       if (!/eye|pupil|glint/i.test(mat.name)) {
-        mat.roughness = Math.max(mat.roughness, 0.82);
+        mat.roughness = Math.max(mat.roughness, 0.84);
       }
       mat.needsUpdate = true;
       clonedMap.set(src, mat);
@@ -290,8 +290,10 @@ export function mountCozyRoomScene(
     powerPreference: 'high-performance',
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  // Keep NoToneMapping like sooahs-room-folio so Cycles AgX bakes are not double-tonemapped
-  renderer.toneMapping = THREE.NoToneMapping;
+  // Use Blender-matching AgXToneMapping for live PBR characters (Lila & Raka),
+  // while baked room ShaderMaterials set toneMapped: false to avoid double-tonemapping.
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.setPixelRatio(
     isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2)
   );
@@ -327,17 +329,17 @@ export function mountCozyRoomScene(
   controls.maxAzimuthAngle = Math.PI / 2 - 0.02;
   controls.update();
 
-  // Calibrated soft 3-point lights for dynamic PBR characters aligned to Blender Dawn Sun
-  // (NoToneMapping + low envMapIntensity so Lila & Raka match Cycles PNG brightness 1:1!)
-  const hemiLight = new THREE.HemisphereLight('#E7DCF4', '#8A7A96', 0.62);
+  // Calibrated soft 3-point lights for dynamic PBR characters under AgXToneMapping
+  // so Lila & Raka match Blender's Cycles AgX PNG renders 1:1 with zero clipped highlights.
+  const hemiLight = new THREE.HemisphereLight('#EFE6F8', '#9684A0', 0.72);
   scene.add(hemiLight);
 
   // Matches Blender Sun_DawnKey (+7.2, +0.2, +3.7) -> Three.js Y-up (+7.2, +3.7, -0.2)
-  const keyLight = new THREE.DirectionalLight('#FFEAD0', 0.85);
+  const keyLight = new THREE.DirectionalLight('#FFEDD6', 1.55);
   keyLight.position.set(7.2, 3.7, -0.2);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#F4D5F6', 0.34);
+  const rimLight = new THREE.DirectionalLight('#F4D5F6', 0.32);
   rimLight.position.set(-3.2, 2.6, -2.5);
   scene.add(rimLight);
 
@@ -762,6 +764,7 @@ export function mountCozyRoomScene(
           },
           vertexShader: BAKED_STAGE_VERTEX,
           fragmentShader: BAKED_STAGE_FRAGMENT,
+          toneMapped: false,
         });
         ownedMaterials.add(mat);
         return mat;
@@ -800,13 +803,19 @@ export function mountCozyRoomScene(
         }
 
         if (node.name === 'Prop_StringLights' && node instanceof THREE.Mesh) {
-          stringLightMat = new THREE.MeshBasicMaterial({ color: '#FFF3CC' });
+          stringLightMat = new THREE.MeshBasicMaterial({
+            color: '#FFF2CC',
+            toneMapped: false,
+          });
           node.material = stringLightMat;
           ownedMaterials.add(stringLightMat);
           return;
         }
         if (node.name === 'Prop_WindowGlow' && node instanceof THREE.Mesh) {
-          windowGlowMat = new THREE.MeshBasicMaterial({ color: '#FFF6DE' });
+          windowGlowMat = new THREE.MeshBasicMaterial({
+            color: '#EBE5DC',
+            toneMapped: false,
+          });
           node.material = windowGlowMat;
           ownedMaterials.add(windowGlowMat);
           return;
@@ -1038,13 +1047,13 @@ export function mountCozyRoomScene(
       });
 
       const targetHemiSky = new THREE.Color(
-        mood === 'night' ? '#4B3E78' : '#E7DCF4'
+        mood === 'night' ? '#4B3E78' : '#EFE6F8'
       );
       const targetHemiGround = new THREE.Color(
-        mood === 'night' ? '#241B38' : '#8A7A96'
+        mood === 'night' ? '#241B38' : '#9684A0'
       );
       const targetKeyCol = new THREE.Color(
-        mood === 'night' ? '#FFB566' : '#FFEAD0'
+        mood === 'night' ? '#FFB566' : '#FFEDD6'
       );
       const targetRimCol = new THREE.Color(
         mood === 'night' ? '#799BE8' : '#F4D5F6'
@@ -1074,7 +1083,7 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(hemiLight, {
-        intensity: mood === 'night' ? 0.28 : 0.62,
+        intensity: mood === 'night' ? 0.34 : 0.72,
         duration: dur,
       });
       gsap.to(keyLight.color, {
@@ -1084,7 +1093,7 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(keyLight, {
-        intensity: mood === 'night' ? 0.42 : 0.85,
+        intensity: mood === 'night' ? 0.65 : 1.55,
         duration: dur,
       });
       // Shift key light toward the warm desk lamp in Night mode, back to Dawn Sun in Day mode
@@ -1101,19 +1110,19 @@ export function mountCozyRoomScene(
         duration: dur,
       });
       gsap.to(rimLight, {
-        intensity: mood === 'night' ? 0.32 : 0.34,
+        intensity: mood === 'night' ? 0.38 : 0.32,
         duration: dur,
       });
-      const targetEnvIntensity = mood === 'night' ? 0.05 : 0.28;
+      const targetEnvIntensity = mood === 'night' ? 0.05 : 0.24;
       for (const mat of characterMaterials) {
         gsap.to(mat, { envMapIntensity: targetEnvIntensity, duration: dur });
       }
 
       if (stringLightMat) {
-        stringLightMat.color.set(mood === 'night' ? '#FFE28A' : '#FFF3CC');
+        stringLightMat.color.set(mood === 'night' ? '#FFE28A' : '#FFF2CC');
       }
       if (windowGlowMat) {
-        windowGlowMat.color.set(mood === 'night' ? '#6F8CD4' : '#FFF6DE');
+        windowGlowMat.color.set(mood === 'night' ? '#6F8CD4' : '#EBE5DC');
       }
     },
 
