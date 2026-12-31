@@ -90,15 +90,15 @@ test('applyOutfitSwatch recolors MAT_Sweater and MAT_Rib and restores cleanly', 
 test('computeClipGroundOffsetY grounds Sleep_LieDown and seated clips cleanly while keeping Idle at 0', () => {
   assert.equal(computeClipGroundOffsetY('Idle'), 0);
   assert.equal(computeClipGroundOffsetY('Sit_Type'), -0.135);
-  assert.equal(computeClipGroundOffsetY('Sit_Idle'), -0.025);
-  assert.equal(computeClipGroundOffsetY('Sit_Talk'), -0.025);
-  assert.ok(computeClipGroundOffsetY('Sleep_LieDown') < -0.35);
+  assert.equal(computeClipGroundOffsetY('Sit_Idle'), -0.14);
+  assert.equal(computeClipGroundOffsetY('Sit_Talk'), -0.14);
+  assert.equal(computeClipGroundOffsetY('Sleep_LieDown'), -0.37);
 });
 
-test('needsLabCenterStaging moves Lila to open rug for non-seated clips only', () => {
+test('needsLabCenterStaging keeps Lila at desk chair for Sit_Type and stages other clips on front rug', () => {
   assert.equal(needsLabCenterStaging('lila', 'Sit_Type'), false);
-  assert.equal(needsLabCenterStaging('lila', 'Sit_Idle'), false);
-  assert.equal(needsLabCenterStaging('lila', 'Sit_Talk'), false);
+  assert.equal(needsLabCenterStaging('lila', 'Sit_Idle'), true);
+  assert.equal(needsLabCenterStaging('lila', 'Sit_Talk'), true);
   assert.equal(needsLabCenterStaging('lila', 'Wave'), true);
   assert.equal(needsLabCenterStaging('lila', 'Sleep_LieDown'), true);
   assert.equal(needsLabCenterStaging('raka', 'Wave'), false);

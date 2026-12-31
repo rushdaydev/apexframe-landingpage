@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resolveClipPropSpec } from '@/lib/rigLabProps';
 import type { CharacterId, RecolorSwatch } from '@/types/universe.types';
 
 const FACIAL_MESH_NAMES = new Set([
@@ -6,8 +7,6 @@ const FACIAL_MESH_NAMES = new Set([
   'GEO_Eyes',
   'GEO_Eyebrows',
 ]);
-
-const SEATED_CLIPS = new Set(['Sit_Idle', 'Sit_Talk', 'Sit_Type']);
 
 const ROOT_MOTION_CLIPS = new Set(['Walk_Forward', 'Run_Forward']);
 
@@ -151,21 +150,12 @@ export function restoreOriginalOutfit(
 
 /**
  * Normalizes vertical grounding for clips authored at elevated furniture heights:
- * - Sleep_LieDown elevates hips to bed height (~0.608 m) -> lower onto pastel rug.
+ * - Sleep_LieDown elevates hips to bed height (~0.608 m) -> rest flush on 0.10 m pastel futon.
  * - Sit_Type elevates pelvis ~0.135 m higher than our desk chair cushion top (0.457 m).
- * - Sit_Idle / Sit_Talk sit ~0.025 m above the cushion top.
+ * - Sit_Idle / Sit_Talk rest flush on our 0.285 m pop-up clay stool.
  */
 export function computeClipGroundOffsetY(clipName: string): number {
-  if (clipName === 'Sleep_LieDown') {
-    return -0.44;
-  }
-  if (clipName === 'Sit_Type') {
-    return -0.135;
-  }
-  if (clipName === 'Sit_Idle' || clipName === 'Sit_Talk') {
-    return -0.025;
-  }
-  return 0;
+  return resolveClipPropSpec(clipName).groundOffsetY;
 }
 
 export const DEFAULT_CHARACTER_CLIPS: Record<CharacterId, string> = {
@@ -190,8 +180,9 @@ export function resolveInactiveCharacterReset(activeCharacter: CharacterId): {
 }
 
 /**
- * Lila sits cleanly at the desk chair for seated clips; any standing or lying
- * clip transitions her onto the open front rug so she never clips the desk.
+ * Only Sit_Type uses the desk chair at the computer; all other clips (standing,
+ * Sit_Idle/Sit_Talk on the pop-up stool, and Sleep_LieDown on the futon) stage
+ * Lila on the open front rug facing the camera.
  */
 export function needsLabCenterStaging(
   characterId: CharacterId,
@@ -200,5 +191,5 @@ export function needsLabCenterStaging(
   if (characterId !== 'lila') {
     return false;
   }
-  return !SEATED_CLIPS.has(clipName);
+  return !resolveClipPropSpec(clipName).usesDeskChair;
 }

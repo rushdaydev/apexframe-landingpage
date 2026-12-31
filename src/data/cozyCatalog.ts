@@ -198,6 +198,7 @@ export const FEATURED_LAB_ANIMATIONS = [
   'Wave',
   'Explain',
   'Sip_Coffee',
+  'Sit_Idle',
   'Sit_Type',
   'Look_Phone',
   'Jump',

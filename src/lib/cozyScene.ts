@@ -18,6 +18,13 @@ import {
   sanitizeRootMotionClip,
   type SavedOutfitColors,
 } from '@/lib/characterController';
+import {
+  createCoffeeMugProp,
+  createFutonProp,
+  createPhoneProp,
+  createStoolProp,
+  resolveClipPropSpec,
+} from '@/lib/rigLabProps';
 import type {
   CharacterId,
   HotspotId,
@@ -259,6 +266,12 @@ type ManagedCharacter = {
   id: CharacterId;
   holder: THREE.Group;
   model: THREE.Object3D;
+  shadowDisc: THREE.Mesh;
+  floorPropsGroup: THREE.Group;
+  stoolProp: THREE.Group;
+  futonProp: THREE.Group;
+  phoneProp: THREE.Group;
+  coffeeProp: THREE.Group;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
   currentAction: THREE.AnimationAction | null;
@@ -530,6 +543,54 @@ export function mountCozyRoomScene(
   });
   resizeObserver.observe(container);
 
+  function setLabPropVisible(prop: THREE.Group, visible: boolean) {
+    gsap.killTweensOf(prop.scale);
+    if (visible) {
+      prop.visible = true;
+      if (prefersReducedMotion || isSoftwareGl) {
+        prop.scale.setScalar(1);
+        return;
+      }
+      gsap.to(prop.scale, {
+        x: 1,
+        y: 1,
+        z: 1,
+        duration: 0.42,
+        ease: 'back.out(1.85)',
+      });
+      return;
+    }
+
+    if (!prop.visible) {
+      prop.scale.setScalar(0.001);
+      return;
+    }
+    if (prefersReducedMotion || isSoftwareGl) {
+      prop.scale.setScalar(0.001);
+      prop.visible = false;
+      return;
+    }
+    gsap.to(prop.scale, {
+      x: 0.001,
+      y: 0.001,
+      z: 0.001,
+      duration: 0.28,
+      ease: 'back.in(1.8)',
+      onComplete: () => {
+        prop.visible = false;
+      },
+    });
+  }
+
+  function syncCharacterProps(char: ManagedCharacter, clipName: string) {
+    const spec = resolveClipPropSpec(clipName);
+    setLabPropVisible(char.stoolProp, spec.floorProp === 'stool');
+    setLabPropVisible(char.futonProp, spec.floorProp === 'futon');
+    setLabPropVisible(char.phoneProp, spec.handProp === 'phone');
+    setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee');
+    char.shadowDisc.visible = spec.floorProp === 'none';
+  }
+
   function playClipInternal(
     char: ManagedCharacter,
     clipName: string,
@@ -560,6 +621,7 @@ export function mountCozyRoomScene(
     char.currentAction = nextAction;
     char.currentClipName = clip.name;
     char.targetOffsetY = computeClipGroundOffsetY(clip.name);
+    syncCharacterProps(char, clip.name);
 
     if (loopOnce && onFinishedReturnTo) {
       const handleFinished = (evt: { action: THREE.AnimationAction }) => {
@@ -578,21 +640,47 @@ export function mountCozyRoomScene(
     const raka = characters.get('raka');
     if (!lila || !raka) return;
 
+    const spec = resolveClipPropSpec(clipName);
+
+    if (characterId === 'raka' && spec.usesDeskChair) {
+      // Raka borrows the real desk chair for Sit_Type while Lila politely steps to the rug
+      raka.targetPos.copy(lila.homePos);
+      raka.targetRotY = lila.homeRotY;
+      lila.targetPos.copy(raka.homePos);
+      lila.targetRotY = raka.homeRotY;
+      if (lila.currentClipName !== 'Idle') {
+        playClipInternal(lila, 'Idle', 0.25, false);
+      }
+      return;
+    }
+
     if (needsLabCenterStaging(characterId, clipName)) {
       lila.targetPos.copy(labCenterPos);
       lila.targetRotY = Math.PI * 0.22;
-      // Politely step Raka slightly to the side while Lila tests standing clips
+      // Politely step Raka slightly to the side while Lila tests front-rug clips
       raka.targetPos.set(
         raka.homePos.x + 0.65,
         raka.homePos.y,
         raka.homePos.z + 0.32
       );
       raka.targetRotY = Math.PI * 0.1;
-    } else {
-      lila.targetPos.copy(lila.homePos);
-      lila.targetRotY = lila.homeRotY;
-      raka.targetPos.copy(raka.homePos);
-      raka.targetRotY = raka.homeRotY;
+      return;
+    }
+
+    lila.targetPos.copy(lila.homePos);
+    lila.targetRotY = lila.homeRotY;
+    raka.targetPos.copy(raka.homePos);
+    raka.targetRotY = raka.homeRotY;
+    // Center Raka neatly onto the purple rug when lying on the futon so it stays inside the floor planks
+    if (characterId === 'raka' && spec.floorProp === 'futon') {
+      raka.targetPos.set(
+        raka.homePos.x - 0.18,
+        raka.homePos.y,
+        raka.homePos.z - 0.28
+      );
+    }
+    if (characterId === 'raka' && lila.currentClipName !== 'Sit_Type') {
+      playClipInternal(lila, 'Sit_Type', 0.25, false);
     }
   }
 
@@ -631,6 +719,14 @@ export function mountCozyRoomScene(
         lambda,
         dt
       );
+
+      // Keep floor props (stool / futon) planted cleanly on the floor underneath the character
+      char.floorPropsGroup.position.set(
+        char.holder.position.x,
+        char.targetPos.y,
+        char.holder.position.z
+      );
+      char.floorPropsGroup.rotation.y = char.holder.rotation.y;
 
       if (char.activeExpression === 'Talk_Open') {
         const pulse = 0.28 + 0.62 * Math.abs(Math.sin(elapsedSec * 7.5));
@@ -924,6 +1020,46 @@ export function mountCozyRoomScene(
         holder.add(model);
         scene.add(holder);
 
+        // Floor-anchored interactive Rig Lab props (stool for Sit_Idle/Sit_Talk, futon for Sleep_LieDown)
+        const floorPropsGroup = new THREE.Group();
+        floorPropsGroup.name = `${hotspotId}_FloorProps`;
+        floorPropsGroup.position.copy(homePos);
+        floorPropsGroup.rotation.y = homeRotY;
+        const stoolProp = createStoolProp(
+          shadowTex,
+          ownedGeometries,
+          ownedMaterials,
+          characterMaterials
+        );
+        const futonProp = createFutonProp(
+          shadowTex,
+          ownedGeometries,
+          ownedMaterials,
+          characterMaterials
+        );
+        floorPropsGroup.add(stoolProp, futonProp);
+        scene.add(floorPropsGroup);
+
+        // Hand-socket interactive props attached directly to Hand.L bone
+        let handLeftSocket: THREE.Object3D | null = null;
+        model.traverse((obj) => {
+          if (!handLeftSocket && /^hand[._]?l$/i.test(obj.name)) {
+            handLeftSocket = obj;
+          }
+        });
+        const phoneProp = createPhoneProp(
+          ownedGeometries,
+          ownedMaterials,
+          characterMaterials
+        );
+        const coffeeProp = createCoffeeMugProp(
+          ownedGeometries,
+          ownedMaterials,
+          characterMaterials
+        );
+        const socketTarget: THREE.Object3D = handLeftSocket ?? holder;
+        socketTarget.add(phoneProp, coffeeProp);
+
         hotspotTargets.set(hotspotId, holder);
         hotspotBaseScales.set(hotspotId, holder.scale.clone());
         raycastMeshes.push(holder);
@@ -939,6 +1075,12 @@ export function mountCozyRoomScene(
           id,
           holder,
           model,
+          shadowDisc,
+          floorPropsGroup,
+          stoolProp,
+          futonProp,
+          phoneProp,
+          coffeeProp,
           mixer,
           clips,
           currentAction: null,
@@ -1174,16 +1316,12 @@ export function mountCozyRoomScene(
       if (!char) return;
       if (labActive) {
         updateStagingForCharacter(characterId, clipName);
-        if (characterId === 'lila') {
-          const nextPreset: CameraFocusPreset = needsLabCenterStaging(
-            'lila',
-            clipName
-          )
-            ? 'raka'
-            : 'lila';
-          const cfg = getResponsivePreset(nextPreset, camera.aspect);
-          animateCameraTo(cfg.pos, cfg.target, 0.8);
-        }
+        const nextPreset: CameraFocusPreset = resolveClipPropSpec(clipName)
+          .usesDeskChair
+          ? 'lila'
+          : 'raka';
+        const cfg = getResponsivePreset(nextPreset, camera.aspect);
+        animateCameraTo(cfg.pos, cfg.target, 0.8);
       }
       playClipInternal(char, clipName, 0.24, false);
     },
@@ -1228,9 +1366,7 @@ export function mountCozyRoomScene(
         updateStagingForCharacter(characterId, char.currentClipName);
       }
       const preset: CameraFocusPreset =
-        characterId === 'lila' &&
-        char &&
-        !needsLabCenterStaging('lila', char.currentClipName)
+        char && resolveClipPropSpec(char.currentClipName).usesDeskChair
           ? 'lila'
           : 'raka';
       const cfg = getResponsivePreset(preset, camera.aspect);
