@@ -95,18 +95,18 @@ export function CharacterLabDrawer({
     <aside
       ref={drawerRef}
       aria-label="Live Three.js Character Rig Playground"
-      className={`cozy-hud-pill fixed inset-x-3 bottom-20 z-30 flex max-h-[60dvh] flex-col overflow-hidden rounded-3xl will-change-transform sm:inset-x-auto sm:bottom-20 sm:right-5 sm:top-20 sm:max-h-[calc(100dvh-10rem)] sm:w-[356px] ${
+      className={`cozy-hud-pill fixed inset-x-3 bottom-[4.75rem] z-30 flex max-h-[44dvh] flex-col overflow-hidden rounded-3xl will-change-transform sm:inset-x-auto sm:bottom-20 sm:right-5 sm:top-20 sm:max-h-[calc(100dvh-10rem)] sm:w-[356px] ${
         !open ? 'pointer-events-none' : ''
       }`}
     >
       {/* Pinned Header + Character Switcher */}
-      <div className="shrink-0 space-y-3 border-b border-border/80 bg-muted/30 px-4 pb-3.5 pt-4 sm:px-5">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary">
+      <div className="shrink-0 space-y-2 border-b border-border/80 bg-muted/30 px-3.5 pb-2.5 pt-3 sm:space-y-3 sm:px-5 sm:pb-3.5 sm:pt-4">
+        <div className="flex items-center justify-between gap-2 sm:items-start">
+          <div className="min-w-0">
+            <p className="hidden text-[11px] font-extrabold uppercase tracking-wider text-primary sm:block">
               Live Three.js Rig Lab
             </p>
-            <h2 className="font-display text-lg font-bold text-foreground">
+            <h2 className="truncate font-display text-base font-bold text-foreground sm:text-lg">
               {charMeta.name}{' '}
               <span className="text-xs font-semibold text-muted-foreground">
                 ({charMeta.role})
@@ -117,14 +117,14 @@ export function CharacterLabDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close Live Character Lab"
-            className="flex size-9 shrink-0 -rotate-6 cursor-pointer items-center justify-center rounded-xl border border-border/75 bg-card/90 text-muted-foreground transition-[transform,background-color,color] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-90 hover:scale-115 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex size-8 shrink-0 -rotate-6 cursor-pointer items-center justify-center rounded-xl border border-border/75 bg-card/90 text-muted-foreground transition-[transform,background-color,color] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:rotate-90 hover:scale-115 hover:bg-muted hover:text-foreground active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-9"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Character Switcher */}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5 sm:gap-2">
           {(['raka', 'lila'] as const).map((id) => {
             const item = SHOWCASE_CHARACTERS[id];
             const selected = activeCharacter === id;
@@ -134,16 +134,16 @@ export function CharacterLabDrawer({
                 type="button"
                 onClick={() => onSelectCharacter(id)}
                 aria-pressed={selected}
-                className={`cozy-tactile-btn cursor-pointer rounded-2xl border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                className={`cozy-tactile-btn cursor-pointer rounded-xl border px-2.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:rounded-2xl sm:px-3 sm:py-2 ${
                   selected
                     ? 'border-primary bg-primary/15 text-foreground'
                     : 'border-border bg-card/80 text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <span className="block font-display text-sm font-bold leading-tight">
+                <span className="block font-display text-xs font-bold leading-tight sm:text-sm">
                   {item.name}
                 </span>
-                <span className="block text-[11px] font-semibold opacity-85">
+                <span className="block truncate text-[10px] font-semibold opacity-85 sm:text-[11px]">
                   {item.badge}
                 </span>
               </button>
@@ -153,7 +153,7 @@ export function CharacterLabDrawer({
       </div>
 
       {/* Scrollable Controls Body (Custom Cozy Pill Scrollbar) */}
-      <div className="cozy-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
+      <div className="cozy-scrollbar min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
         {/* Animation Clip Picker */}
         <div data-clay-item className="space-y-2">
           <div className="flex items-center justify-between">
@@ -266,8 +266,8 @@ export function CharacterLabDrawer({
       </div>
 
       {/* Pinned Conversion CTA Footer */}
-      <div className="shrink-0 space-y-2 border-t border-border/80 bg-muted/30 px-4 py-3.5 sm:px-5">
-        <p className="text-xs font-semibold text-muted-foreground">
+      <div className="shrink-0 space-y-1.5 border-t border-border/80 bg-muted/30 px-3.5 py-2.5 sm:space-y-2 sm:px-5 sm:py-3.5">
+        <p className="hidden text-xs font-semibold text-muted-foreground sm:block">
           Test Raka&apos;s .glb + .fbx rig in your own project for $0:
         </p>
         <div className="grid grid-cols-2 gap-2">
@@ -275,7 +275,7 @@ export function CharacterLabDrawer({
             href={STUDIO_LINKS.gumroadUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="cozy-tactile-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-primary-foreground shadow-xs"
+            className="cozy-tactile-btn inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground shadow-xs sm:min-h-10 sm:py-2"
           >
             <span>Gumroad</span>
             <ExternalLink className="size-3.5" aria-hidden="true" />
@@ -284,7 +284,7 @@ export function CharacterLabDrawer({
             href={STUDIO_LINKS.itchUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="cozy-tactile-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-extrabold text-foreground hover:bg-muted"
+            className="cozy-tactile-btn inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-extrabold text-foreground hover:bg-muted sm:min-h-10 sm:py-2"
           >
             <span>itch.io</span>
             <ExternalLink className="size-3.5" aria-hidden="true" />

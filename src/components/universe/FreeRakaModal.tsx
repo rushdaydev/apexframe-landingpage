@@ -38,18 +38,18 @@ export function FreeRakaModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         {/* Pinned Header */}
-        <div className="shrink-0 border-b border-border/80 bg-muted/35 px-5 pb-4 pt-5 pr-14 sm:px-6">
-          <DialogHeader className="space-y-1.5">
+        <div className="shrink-0 border-b border-border/80 bg-muted/35 px-4 pb-3 pt-4 pr-14 sm:px-6 sm:pb-4 sm:pt-5">
+          <DialogHeader className="space-y-1 sm:space-y-1.5">
             <div
               data-clay-item
-              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-extrabold text-primary"
+              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-extrabold text-primary sm:px-3 sm:py-1 sm:text-xs"
             >
               <Gift className="size-3.5" aria-hidden="true" />
               <span>Free Sample · $0 · 2.54 MB</span>
             </div>
             <DialogTitle
               data-clay-item
-              className="font-display text-2xl font-bold"
+              className="font-display text-xl font-bold sm:text-2xl"
             >
               Test Raka Free in Your Own Engine
             </DialogTitle>
@@ -61,13 +61,13 @@ export function FreeRakaModal({
               <span className="font-mono font-semibold text-foreground">
                 CozyAndFriends_FreeSample_Raka.zip
               </span>{' '}
-              to inspect the rig, facial morphs, scale, and material slots directly inside Three.js, Blender, Godot 4, or Unity.
+              to inspect the rig, facial morphs, scale, and material slots in Three.js, Blender, Godot 4, or Unity.
             </DialogDescription>
           </DialogHeader>
         </div>
 
         {/* Custom Cozy Scrollbar Body */}
-        <div className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-5 space-y-4 sm:px-6">
+        <div className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-3.5 sm:px-6 sm:py-5 sm:space-y-4">
           <div
             data-clay-item
             className="grid grid-cols-2 gap-2 sm:grid-cols-4"
@@ -103,25 +103,25 @@ export function FreeRakaModal({
         </div>
 
         {/* Pinned Download Footer */}
-        <div className="shrink-0 space-y-2.5 border-t border-border/80 bg-muted/30 px-5 py-4 sm:px-6">
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <div className="shrink-0 space-y-2 border-t border-border/80 bg-muted/30 px-4 py-3 sm:space-y-2.5 sm:px-6 sm:py-4">
+          <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
             <a
               href={STUDIO_LINKS.gumroadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="cozy-tactile-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-extrabold text-primary-foreground shadow-xs"
+              className="cozy-tactile-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl bg-primary px-3 py-2 text-xs font-extrabold text-primary-foreground shadow-xs sm:gap-2 sm:px-4 sm:text-sm"
             >
-              <span>Download on Gumroad</span>
-              <ExternalLink className="size-4" aria-hidden="true" />
+              <span>Gumroad</span>
+              <ExternalLink className="size-3.5 sm:size-4" aria-hidden="true" />
             </a>
             <a
               href={STUDIO_LINKS.itchUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="cozy-tactile-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border-2 border-border bg-card px-4 py-2.5 text-sm font-extrabold text-foreground hover:bg-muted"
+              className="cozy-tactile-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border-2 border-border bg-card px-3 py-2 text-xs font-extrabold text-foreground hover:bg-muted sm:gap-2 sm:px-4 sm:text-sm"
             >
-              <span>Download on itch.io</span>
-              <ExternalLink className="size-4" aria-hidden="true" />
+              <span>itch.io</span>
+              <ExternalLink className="size-3.5 sm:size-4" aria-hidden="true" />
             </a>
           </div>
 
@@ -131,10 +131,10 @@ export function FreeRakaModal({
               onOpenChange(false);
               onOpenLab();
             }}
-            className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-extrabold text-accent-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-xs font-extrabold text-accent-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-            <span>Or Test Raka Live in the Browser Right Now</span>
+            <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+            <span>Test Raka Live in Browser</span>
           </button>
         </div>
       </DialogContent>

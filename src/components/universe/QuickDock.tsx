@@ -24,7 +24,7 @@ export function QuickDock({
           type="button"
           onClick={() => onOpenModal('packs')}
           aria-pressed={activeModal === 'packs'}
-          className={`cozy-tactile-btn inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-3.5 sm:text-sm ${
+          className={`cozy-tactile-btn inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-3.5 sm:text-sm ${
             activeModal === 'packs'
               ? 'bg-accent text-accent-foreground'
               : 'text-foreground hover:bg-muted'
@@ -38,7 +38,7 @@ export function QuickDock({
           type="button"
           onClick={onToggleLab}
           aria-pressed={labOpen}
-          className={`cozy-tactile-btn inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-3.5 sm:text-sm ${
+          className={`cozy-tactile-btn inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-3.5 sm:text-sm ${
             labOpen
               ? 'bg-accent text-accent-foreground'
               : 'text-foreground hover:bg-muted'
@@ -52,7 +52,7 @@ export function QuickDock({
           type="button"
           onClick={() => onOpenModal('cast')}
           aria-pressed={activeModal === 'cast'}
-          className={`cozy-tactile-btn inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-3.5 sm:text-sm ${
+          className={`cozy-tactile-btn inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-3.5 sm:text-sm ${
             activeModal === 'cast'
               ? 'bg-accent text-accent-foreground'
               : 'text-foreground hover:bg-muted'
@@ -65,7 +65,7 @@ export function QuickDock({
         <button
           type="button"
           onClick={() => onOpenModal('free-raka')}
-          className="cozy-tactile-btn inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl bg-primary px-2.5 py-2 text-xs font-extrabold text-primary-foreground shadow-sm hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-4 sm:text-sm"
+          className="cozy-tactile-btn inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl bg-primary px-2.5 py-2 text-xs font-extrabold text-primary-foreground shadow-sm hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-4 sm:text-sm"
         >
           <Gift className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
           <span>Free Raka</span>

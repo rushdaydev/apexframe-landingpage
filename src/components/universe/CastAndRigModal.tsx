@@ -105,24 +105,24 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
         {/* Pinned Header Band */}
-        <div className="shrink-0 border-b border-border/80 bg-muted/35 px-5 pb-4 pt-5 pr-14 sm:px-7">
-          <DialogHeader className="space-y-1.5">
+        <div className="shrink-0 border-b border-border/80 bg-muted/35 px-4 pb-3 pt-4 pr-14 sm:px-7 sm:pb-4 sm:pt-5">
+          <DialogHeader className="space-y-1 sm:space-y-1.5">
             <div
               data-clay-item
-              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-xs font-extrabold text-accent-foreground"
+              className="inline-flex w-fit items-center gap-1.5 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-extrabold text-accent-foreground sm:px-3 sm:py-1 sm:text-xs"
             >
               <Layers className="size-3.5 text-primary" aria-hidden="true" />
               <span>Technical Specification · Vol. 01</span>
             </div>
             <DialogTitle
               data-clay-item
-              className="font-display text-2xl font-bold sm:text-[1.75rem]"
+              className="font-display text-xl font-bold sm:text-[1.75rem]"
             >
               24 Characters, 1 Rig &amp; 39 Animations
             </DialogTitle>
             <DialogDescription
               data-clay-item
-              className="text-xs leading-relaxed text-muted-foreground sm:text-sm"
+              className="line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:line-clamp-none sm:text-sm"
             >
               Engineered for lightweight Three.js pipelines (1.55–1.66 MB per animated .glb) with drop-in support for Blender, Unity, Godot 4, and Unreal.
             </DialogDescription>
@@ -137,39 +137,39 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
         >
           <div
             data-clay-item
-            className="shrink-0 border-b border-border/60 bg-card px-5 py-3 sm:px-7"
+            className="shrink-0 border-b border-border/60 bg-card px-4 py-2.5 sm:px-7 sm:py-3"
           >
-            <TabsList className="grid w-full grid-cols-2 gap-1 rounded-2xl bg-muted/80 p-1 sm:grid-cols-4">
+            <TabsList className="no-native-scrollbar flex w-full flex-nowrap justify-start gap-1 overflow-x-auto rounded-2xl bg-muted/80 p-1 sm:grid sm:grid-cols-4">
               <TabsTrigger
                 value="overview"
-                className="cursor-pointer rounded-xl text-xs font-bold"
+                className="min-h-9 flex-none shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold sm:min-h-10 sm:px-3"
               >
-                Overview &amp; Code
+                Overview
               </TabsTrigger>
               <TabsTrigger
                 value="family"
-                className="cursor-pointer rounded-xl text-xs font-bold"
+                className="min-h-9 flex-none shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold sm:min-h-10 sm:px-3"
               >
                 Family (8)
               </TabsTrigger>
               <TabsTrigger
                 value="workplace"
-                className="cursor-pointer rounded-xl text-xs font-bold"
+                className="min-h-9 flex-none shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold sm:min-h-10 sm:px-3"
               >
                 Workplace (16)
               </TabsTrigger>
               <TabsTrigger
                 value="clips"
-                className="cursor-pointer rounded-xl text-xs font-bold"
+                className="min-h-9 flex-none shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold sm:min-h-10 sm:px-3"
               >
-                39 Clips &amp; Morphs
+                39 Clips
               </TabsTrigger>
             </TabsList>
           </div>
 
           <div
             ref={bodyRef}
-            className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7"
+            className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-5"
           >
             {/* Overview & Quick-Start Tab */}
             <TabsContent value="overview" className="mt-0 space-y-5">
@@ -210,10 +210,14 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
                   Engine &amp; Format Compatibility
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                  {ENGINE_BADGES.map((engine) => (
+                  {ENGINE_BADGES.map((engine, index) => (
                     <div
                       key={engine.id}
-                      className="flex flex-col justify-center rounded-xl border border-border bg-card px-3 py-2 text-center shadow-2xs"
+                      className={`flex flex-col justify-center rounded-xl border border-border bg-card px-3 py-2 text-center shadow-2xs ${
+                        index === ENGINE_BADGES.length - 1
+                          ? 'col-span-2 sm:col-span-1'
+                          : ''
+                      }`}
                     >
                       <span className="truncate text-xs font-extrabold text-foreground">
                         {engine.label.replace(' / WebGL', '').replace(' Engine', '')}
@@ -231,15 +235,15 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
                 data-clay-item
                 className="overflow-hidden rounded-2xl border border-border bg-muted/40"
               >
-                <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/60 px-4 py-2.5">
-                  <span className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-foreground">
-                    <Code2 className="size-4 text-primary" aria-hidden="true" />
-                    <span>Drop Into Three.js in 5 Lines</span>
+                <div className="flex items-center justify-between gap-2 border-b border-border/75 bg-muted/60 px-3.5 py-2 sm:px-4 sm:py-2.5">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    <Code2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span>Three.js Quick-Start</span>
                   </span>
                   <button
                     type="button"
                     onClick={handleCopySnippet}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {copied ? (
                       <>
@@ -430,8 +434,8 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
         </Tabs>
 
         {/* Pinned Footer Bar */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/30 px-5 py-3 text-xs text-muted-foreground sm:px-7">
-          <span className="font-semibold">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-7 sm:py-3">
+          <span className="hidden font-semibold sm:inline">
             100% shared 23-bone rig — swap any character model without retargeting.
           </span>
           <span className="font-mono text-[11px] font-bold text-foreground">

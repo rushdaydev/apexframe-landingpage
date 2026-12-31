@@ -81,27 +81,56 @@ const CAMERA_PRESETS: Record<
 
 const INTRO_START_POS: [number, number, number] = [5.6, 6.2, 8.6];
 
-function getResponsivePreset(
+export function getResponsivePreset(
   preset: CameraFocusPreset,
   aspect: number
 ): { pos: [number, number, number]; target: [number, number, number] } {
   const base = CAMERA_PRESETS[preset];
-  if (preset !== 'overview' || aspect >= 0.9) {
+  if (aspect >= 0.9) {
     return base;
   }
-  // Pull back smoothly on narrow portrait screens so the left wooden signpost stays in frame
-  const pullback = Math.min(1.55, Math.max(1.12, 0.95 / Math.max(aspect, 0.45)));
-  const dx = base.pos[0] - base.target[0];
-  const dy = base.pos[1] - base.target[1];
-  const dz = base.pos[2] - base.target[2];
-  return {
-    pos: [
-      base.target[0] + dx * pullback,
-      base.target[1] + dy * pullback,
-      base.target[2] + dz * pullback,
-    ],
-    target: [-0.32, 0.95, 0.2],
-  };
+
+  if (preset === 'overview') {
+    // Pull back cleanly on portrait phones so the entire room + left wooden signpost fit with margin
+    const pullback = Math.min(2.2, Math.max(1.2, 0.96 / Math.max(aspect, 0.43)));
+    const target: [number, number, number] = [-0.42, 0.96, 0.16];
+    const dx = base.pos[0] - base.target[0];
+    const dy = base.pos[1] - base.target[1];
+    const dz = base.pos[2] - base.target[2];
+    return {
+      pos: [
+        target[0] + dx * pullback,
+        target[1] + dy * pullback,
+        target[2] + dz * pullback,
+      ],
+      target,
+    };
+  }
+
+  if (preset === 'raka' || preset === 'lila') {
+    // On portrait phones, the Rig Lab drawer occupies the lower ~44% of the screen.
+    // Pull back slightly and lower the look target so the character sits cleanly in the upper half.
+    const pullback = preset === 'raka' ? 1.52 : 1.58;
+    const dx = base.pos[0] - base.target[0];
+    const dy = base.pos[1] - base.target[1];
+    const dz = base.pos[2] - base.target[2];
+    const loweredTargetY = preset === 'raka' ? 0.08 : 0.14;
+    const target: [number, number, number] = [
+      base.target[0],
+      loweredTargetY,
+      base.target[2],
+    ];
+    return {
+      pos: [
+        target[0] + dx * pullback,
+        target[1] + dy * pullback + 0.35,
+        target[2] + dz * pullback,
+      ],
+      target,
+    };
+  }
+
+  return base;
 }
 
 const BAKED_STAGE_VERTEX = `
@@ -317,12 +346,12 @@ export function mountCozyRoomScene(
   pmrem.dispose();
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(...CAMERA_PRESETS.overview.target);
+  controls.target.set(...initialOverview.target);
   controls.enableDamping = !isSoftwareGl;
   controls.dampingFactor = 0.065;
   controls.enablePan = false;
   controls.minDistance = 2.6;
-  controls.maxDistance = 16.5;
+  controls.maxDistance = initialWidth / initialHeight < 0.9 ? 26 : 16.5;
   controls.minPolarAngle = 0.25;
   controls.maxPolarAngle = Math.PI / 2 - 0.04;
   // Match sooahs-room-folio front-quadrant azimuth lock so camera never reveals cutaway backs
@@ -493,6 +522,7 @@ export function mountCozyRoomScene(
     const h = Math.max(Math.round(entry.contentRect.height), 280);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    controls.maxDistance = w / h < 0.9 ? 26 : 16.5;
     renderer.setSize(w, h);
     if (isSoftwareGl) {
       renderer.render(scene, camera);
@@ -1144,6 +1174,16 @@ export function mountCozyRoomScene(
       if (!char) return;
       if (labActive) {
         updateStagingForCharacter(characterId, clipName);
+        if (characterId === 'lila') {
+          const nextPreset: CameraFocusPreset = needsLabCenterStaging(
+            'lila',
+            clipName
+          )
+            ? 'raka'
+            : 'lila';
+          const cfg = getResponsivePreset(nextPreset, camera.aspect);
+          animateCameraTo(cfg.pos, cfg.target, 0.8);
+        }
       }
       playClipInternal(char, clipName, 0.24, false);
     },
@@ -1187,13 +1227,13 @@ export function mountCozyRoomScene(
       if (char) {
         updateStagingForCharacter(characterId, char.currentClipName);
       }
-      const preset =
+      const preset: CameraFocusPreset =
         characterId === 'lila' &&
         char &&
         !needsLabCenterStaging('lila', char.currentClipName)
           ? 'lila'
           : 'raka';
-      const cfg = CAMERA_PRESETS[preset];
+      const cfg = getResponsivePreset(preset, camera.aspect);
       animateCameraTo(cfg.pos, cfg.target, 0.95);
     },
 
