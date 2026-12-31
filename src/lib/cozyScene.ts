@@ -9,6 +9,7 @@ import {
 } from '@/data/cozyCatalog';
 import {
   applyOutfitSwatch,
+  applyPropHandMorph,
   applySyncedExpression,
   captureOriginalOutfit,
   computeClipGroundOffsetY,
@@ -588,6 +589,7 @@ export function mountCozyRoomScene(
     setLabPropVisible(char.futonProp, spec.floorProp === 'futon');
     setLabPropVisible(char.phoneProp, spec.handProp === 'phone');
     setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee');
+    applyPropHandMorph(char.model, spec.handMorph, 1.0);
     char.shadowDisc.visible = spec.floorProp === 'none';
   }
 
@@ -731,6 +733,11 @@ export function mountCozyRoomScene(
       if (char.activeExpression === 'Talk_Open') {
         const pulse = 0.28 + 0.62 * Math.abs(Math.sin(elapsedSec * 7.5));
         applySyncedExpression(char.model, 'Talk_Open', pulse);
+      }
+
+      const activePropSpec = resolveClipPropSpec(char.currentClipName);
+      if (activePropSpec.handMorph) {
+        applyPropHandMorph(char.model, activePropSpec.handMorph, 1.0);
       }
     }
 

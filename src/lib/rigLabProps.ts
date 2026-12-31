@@ -6,6 +6,7 @@ export type HandPropKind = 'none' | 'phone' | 'coffee';
 export type ClipPropSpec = {
   floorProp: FloorPropKind;
   handProp: HandPropKind;
+  handMorph: 'Hand_Phone' | 'Hand_Grip' | null;
   usesDeskChair: boolean;
   groundOffsetY: number;
 };
@@ -14,13 +15,14 @@ const STOOL_CLIPS = new Set(['Sit_Idle', 'Sit_Talk']);
 
 /**
  * Maps each animation clip to its interactive Rig Lab prop (floor furniture or
- * hand-socket prop), desk-chair usage, and exact calibrated Y grounding offset.
+ * hand-socket prop), hand pose morph, desk-chair usage, and calibrated Y offset.
  */
 export function resolveClipPropSpec(clipName: string): ClipPropSpec {
   if (clipName === 'Sit_Type') {
     return {
       floorProp: 'none',
       handProp: 'none',
+      handMorph: null,
       usesDeskChair: true,
       groundOffsetY: -0.135,
     };
@@ -29,14 +31,16 @@ export function resolveClipPropSpec(clipName: string): ClipPropSpec {
     return {
       floorProp: 'stool',
       handProp: 'none',
+      handMorph: null,
       usesDeskChair: false,
-      groundOffsetY: -0.14,
+      groundOffsetY: -0.165,
     };
   }
   if (clipName === 'Sleep_LieDown') {
     return {
       floorProp: 'futon',
       handProp: 'none',
+      handMorph: null,
       usesDeskChair: false,
       groundOffsetY: -0.37,
     };
@@ -45,6 +49,7 @@ export function resolveClipPropSpec(clipName: string): ClipPropSpec {
     return {
       floorProp: 'none',
       handProp: 'phone',
+      handMorph: 'Hand_Phone',
       usesDeskChair: false,
       groundOffsetY: 0,
     };
@@ -53,6 +58,7 @@ export function resolveClipPropSpec(clipName: string): ClipPropSpec {
     return {
       floorProp: 'none',
       handProp: 'coffee',
+      handMorph: 'Hand_Grip',
       usesDeskChair: false,
       groundOffsetY: 0,
     };
@@ -60,6 +66,7 @@ export function resolveClipPropSpec(clipName: string): ClipPropSpec {
   return {
     floorProp: 'none',
     handProp: 'none',
+    handMorph: null,
     usesDeskChair: false,
     groundOffsetY: 0,
   };
@@ -85,8 +92,9 @@ function makeClayMat(
 }
 
 /**
- * Handcrafted matte clay pastel wooden stool (cushion top at y = 0.285 m)
- * aligned with Sit_Idle / Sit_Talk pelvis height at offsetY = -0.14 m.
+ * Handcrafted matte clay pastel wooden stool (plush cushion top at y = 0.335 m)
+ * calibrated to sit flush under the Sit_Idle / Sit_Talk pelvis (0.450 - 0.165 = 0.285 m
+ * nestled softly into the rounded cushion with zero air gap).
  */
 export function createStoolProp(
   shadowTex: THREE.Texture,
@@ -103,45 +111,49 @@ export function createStoolProp(
   });
 
   // Wooden seat rim
-  const rimGeo = new THREE.CylinderGeometry(0.22, 0.21, 0.048, 28);
+  const rimGeo = new THREE.CylinderGeometry(0.235, 0.225, 0.052, 28);
   ownedGeometries.add(rimGeo);
   const rim = new THREE.Mesh(rimGeo, woodMat);
-  rim.position.set(0, 0.242, -0.02);
+  rim.position.set(0, 0.282, -0.045);
   group.add(rim);
 
-  // Soft plush seat cushion (top at y = 0.285 m)
-  const cushionGeo = new THREE.CylinderGeometry(0.205, 0.215, 0.042, 28);
+  // Soft plush seat cushion (top at y = 0.335 m so pelvis sits warmly nestled)
+  const cushionGeo = new THREE.CylinderGeometry(0.222, 0.232, 0.054, 28);
   ownedGeometries.add(cushionGeo);
   const cushion = new THREE.Mesh(cushionGeo, cushionMat);
-  cushion.position.set(0, 0.266, -0.02);
+  cushion.position.set(0, 0.31, -0.045);
   group.add(cushion);
 
-  // 4 chunky splayed wooden legs
-  const legGeo = new THREE.CylinderGeometry(0.026, 0.022, 0.245, 16);
+  // 4 chunky splayed wooden legs reaching cleanly from seat to rug
+  const legGeo = new THREE.CylinderGeometry(0.027, 0.022, 0.285, 16);
   ownedGeometries.add(legGeo);
   const footGeo = new THREE.SphereGeometry(0.024, 12, 10);
   ownedGeometries.add(footGeo);
 
   for (let i = 0; i < 4; i += 1) {
-    const angle = (Math.PI / 4) + (i * Math.PI) / 2;
+    const angle = Math.PI / 4 + (i * Math.PI) / 2;
     const leg = new THREE.Mesh(legGeo, woodMat);
-    const r = 0.145;
-    leg.position.set(Math.cos(angle) * r, 0.122, -0.02 + Math.sin(angle) * r);
-    leg.rotation.z = -Math.cos(angle) * 0.14;
-    leg.rotation.x = Math.sin(angle) * 0.14;
+    const r = 0.155;
+    leg.position.set(
+      Math.cos(angle) * r,
+      0.142,
+      -0.045 + Math.sin(angle) * r
+    );
+    leg.rotation.z = -Math.cos(angle) * 0.13;
+    leg.rotation.x = Math.sin(angle) * 0.13;
     group.add(leg);
 
     const foot = new THREE.Mesh(footGeo, woodMat);
     foot.position.set(
-      Math.cos(angle) * (r + 0.017),
+      Math.cos(angle) * (r + 0.018),
       0.018,
-      -0.02 + Math.sin(angle) * (r + 0.017)
+      -0.045 + Math.sin(angle) * (r + 0.018)
     );
     group.add(foot);
   }
 
   // Soft contact shadow disk on rug
-  const shadowGeo = new THREE.PlaneGeometry(0.66, 0.66);
+  const shadowGeo = new THREE.PlaneGeometry(0.68, 0.68);
   ownedGeometries.add(shadowGeo);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
@@ -152,7 +164,7 @@ export function createStoolProp(
   ownedMaterials.add(shadowMat);
   const shadow = new THREE.Mesh(shadowGeo, shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.set(0, 0.004, -0.02);
+  shadow.position.set(0, 0.004, -0.045);
   group.add(shadow);
 
   group.visible = false;
@@ -244,10 +256,10 @@ export function createFutonProp(
 }
 
 /**
- * Handcrafted pastel clay smartphone attached directly to the character's
- * `Hand.L` socket bone during `Look_Phone`.
- * In `Hand.L` local space during Look_Phone:
- *   +Y runs from wrist into palm, -Z points up, -X faces back toward eyes.
+ * Handcrafted pastel clay smartphone attached directly to `Hand.L` during `Look_Phone`.
+ * Uses the exact Blender-measured upright basis in `Hand.L` local space at mid-clip
+ * so the phone sits snugly inside the cupped `Hand_Phone` palm and tilts naturally
+ * toward the character's downward gaze.
  */
 export function createPhoneProp(
   ownedGeometries: Set<THREE.BufferGeometry>,
@@ -257,8 +269,15 @@ export function createPhoneProp(
   const group = new THREE.Group();
   group.name = 'RigLab_Smartphone';
 
+  // Anchor at exact Hand.L mesh center and rotate into world-upright (+Y up, +Z front, +X left)
+  group.position.set(0.002, 0.076, -0.001);
+
+  const uprightFrame = new THREE.Group();
+  uprightFrame.rotation.set(-1.717, 0.112, -1.509, 'XYZ');
+
+  const phoneMeshGroup = new THREE.Group();
   const caseMat = makeClayMat('#C5B3E0', ownedMaterials, syncedMats, {
-    roughness: 0.65,
+    roughness: 0.62,
   });
   const screenMat = makeClayMat('#EAF6FF', ownedMaterials, syncedMats, {
     roughness: 0.25,
@@ -269,39 +288,42 @@ export function createPhoneProp(
     roughness: 0.45,
   });
 
-  // Phone body: thin along X, narrow width along Y, tall height along Z
-  const bodyGeo = new THREE.BoxGeometry(0.015, 0.072, 0.132);
+  // Compact chibi-proportioned smartphone (width X, height Y, thickness Z)
+  const bodyGeo = new THREE.BoxGeometry(0.064, 0.112, 0.013);
   ownedGeometries.add(bodyGeo);
   const body = new THREE.Mesh(bodyGeo, caseMat);
-  group.add(body);
+  phoneMeshGroup.add(body);
 
-  // Glowing pastel screen on the -X side (facing character's eyes)
-  const screenGeo = new THREE.PlaneGeometry(0.06, 0.116);
+  // Glowing pastel screen on -Z side (facing character's eyes)
+  const screenGeo = new THREE.PlaneGeometry(0.054, 0.098);
   ownedGeometries.add(screenGeo);
   const screen = new THREE.Mesh(screenGeo, screenMat);
-  screen.rotation.y = -Math.PI / 2;
-  screen.rotation.x = Math.PI / 2;
-  screen.position.set(-0.0082, 0, 0);
-  group.add(screen);
+  screen.rotation.y = Math.PI;
+  screen.position.set(0, 0, -0.0072);
+  phoneMeshGroup.add(screen);
 
-  // Cute rear camera pill on the +X side (visible from front camera!)
-  const camGeo = new THREE.BoxGeometry(0.005, 0.022, 0.036);
+  // Cute rear camera pill on +Z side (facing outward toward viewer)
+  const camGeo = new THREE.BoxGeometry(0.018, 0.032, 0.004);
   ownedGeometries.add(camGeo);
   const cam = new THREE.Mesh(camGeo, camMat);
-  cam.position.set(0.009, 0.016, -0.036);
-  group.add(cam);
+  cam.position.set(0.014, 0.028, 0.0075);
+  phoneMeshGroup.add(cam);
 
-  // Position snugly inside Hand.L palm with comfortable clearance below the chin
-  group.position.set(0.008, 0.095, -0.004);
-  group.rotation.set(0.05, 0.28, -0.08);
+  // Nestle lower half of phone inside cupped Hand_Phone palm, tilted ~28 deg toward eyes
+  phoneMeshGroup.position.set(-0.012, 0.018, 0.016);
+  phoneMeshGroup.rotation.set(-0.46, -0.14, 0.06);
+  uprightFrame.add(phoneMeshGroup);
+  group.add(uprightFrame);
+
   group.visible = false;
   group.scale.setScalar(0.001);
   return group;
 }
 
 /**
- * Handcrafted sky-blue clay coffee mug attached directly to the character's
- * `Hand.L` socket bone during `Sip_Coffee`.
+ * Handcrafted sky-blue clay coffee mug attached directly to `Hand.L` during `Sip_Coffee`.
+ * Uses the exact Blender-measured upright basis in `Hand.L` local space at mid-sip
+ * so the mug stays upright with the handle nestled inside the curled `Hand_Grip` hand.
  */
 export function createCoffeeMugProp(
   ownedGeometries: Set<THREE.BufferGeometry>,
@@ -311,39 +333,44 @@ export function createCoffeeMugProp(
   const group = new THREE.Group();
   group.name = 'RigLab_CoffeeMug';
 
+  // Anchor at exact Hand.L mesh center and rotate into world-upright (+Y up, +Z front, +X left)
+  group.position.set(0.003, 0.076, -0.001);
+
+  const uprightFrame = new THREE.Group();
+  uprightFrame.rotation.set(-0.895, -0.252, -0.166, 'XYZ');
+
+  const mugGroup = new THREE.Group();
   const mugMat = makeClayMat('#A5C8E4', ownedMaterials, syncedMats, {
-    roughness: 0.55,
+    roughness: 0.52,
   });
   const coffeeMat = makeClayMat('#4A3123', ownedMaterials, syncedMats, {
     roughness: 0.35,
   });
 
-  // Align mug vertical axis along local -Z (pointing upward during Sip_Coffee)
-  const mugHolder = new THREE.Group();
-  mugHolder.rotation.x = -Math.PI / 2;
-
-  const bodyGeo = new THREE.CylinderGeometry(0.044, 0.04, 0.096, 22);
+  const bodyGeo = new THREE.CylinderGeometry(0.043, 0.038, 0.088, 22);
   ownedGeometries.add(bodyGeo);
   const body = new THREE.Mesh(bodyGeo, mugMat);
-  mugHolder.add(body);
+  mugGroup.add(body);
 
-  const coffeeGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.012, 18);
+  const coffeeGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.01, 18);
   ownedGeometries.add(coffeeGeo);
   const coffee = new THREE.Mesh(coffeeGeo, coffeeMat);
-  coffee.position.set(0, 0.044, 0);
-  mugHolder.add(coffee);
+  coffee.position.set(0, 0.04, 0);
+  mugGroup.add(coffee);
 
-  const handleGeo = new THREE.TorusGeometry(0.025, 0.008, 10, 18);
+  // C-handle oriented on +X (toward character's left palm/fingers)
+  const handleGeo = new THREE.TorusGeometry(0.023, 0.0075, 10, 18);
   ownedGeometries.add(handleGeo);
   const handle = new THREE.Mesh(handleGeo, mugMat);
-  handle.position.set(0.044, 0, 0);
-  mugHolder.add(handle);
+  handle.position.set(0.042, 0, 0);
+  mugGroup.add(handle);
 
-  group.add(mugHolder);
+  // Place handle right inside curled Hand_Grip fingers; mug sits upright in front of lips
+  mugGroup.position.set(-0.046, 0.004, -0.012);
+  mugGroup.rotation.set(0.18, 0.08, -0.06);
+  uprightFrame.add(mugGroup);
+  group.add(uprightFrame);
 
-  // Position cleanly in Hand.L grip facing mouth with fingers hugging handle
-  group.position.set(0.024, 0.104, -0.012);
-  group.rotation.set(-0.35, 0.12, 0.18);
   group.visible = false;
   group.scale.setScalar(0.001);
   return group;

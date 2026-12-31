@@ -87,6 +87,31 @@ export function applySyncedExpression(
   });
 }
 
+const PROP_HAND_MORPHS = ['Hand_Phone', 'Hand_Grip'] as const;
+
+/**
+ * Applies a prop-holding hand pose morph (`Hand_Phone` or `Hand_Grip`) on
+ * `GEO_Hands` so chibi fingers curl naturally around held Rig Lab props.
+ */
+export function applyPropHandMorph(
+  root: THREE.Object3D,
+  morphName: 'Hand_Phone' | 'Hand_Grip' | null,
+  weight = 1.0
+): void {
+  const clamped = Math.max(0, Math.min(1, weight));
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || !/hand/i.test(node.name)) return;
+    if (!node.morphTargetDictionary || !node.morphTargetInfluences) return;
+
+    for (const key of PROP_HAND_MORPHS) {
+      const idx = node.morphTargetDictionary[key];
+      if (typeof idx === 'number') {
+        node.morphTargetInfluences[idx] = key === morphName ? clamped : 0;
+      }
+    }
+  });
+}
+
 function forEachNamedMaterial(
   root: THREE.Object3D,
   visitor: (mat: THREE.MeshStandardMaterial) => void

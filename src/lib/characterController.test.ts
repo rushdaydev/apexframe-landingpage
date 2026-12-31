@@ -90,8 +90,8 @@ test('applyOutfitSwatch recolors MAT_Sweater and MAT_Rib and restores cleanly', 
 test('computeClipGroundOffsetY grounds Sleep_LieDown and seated clips cleanly while keeping Idle at 0', () => {
   assert.equal(computeClipGroundOffsetY('Idle'), 0);
   assert.equal(computeClipGroundOffsetY('Sit_Type'), -0.135);
-  assert.equal(computeClipGroundOffsetY('Sit_Idle'), -0.14);
-  assert.equal(computeClipGroundOffsetY('Sit_Talk'), -0.14);
+  assert.equal(computeClipGroundOffsetY('Sit_Idle'), -0.165);
+  assert.equal(computeClipGroundOffsetY('Sit_Talk'), -0.165);
   assert.equal(computeClipGroundOffsetY('Sleep_LieDown'), -0.37);
 });
 
