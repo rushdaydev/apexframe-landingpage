@@ -1,6 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveClipPropSpec } from './rigLabProps';
+import {
+  COFFEE_MUG_GLB_URL,
+  HAND_SOCKET_TRANSFORMS,
+  PHONE_GLB_URL,
+  resolveClipPropSpec,
+} from './rigLabProps';
+
+test('HAND_SOCKET_TRANSFORMS exposes normalized quaternions and standalone Blender prop URLs', () => {
+  assert.equal(PHONE_GLB_URL, '/models/props/cozy-phone.glb');
+  assert.equal(COFFEE_MUG_GLB_URL, '/models/props/cozy-coffee-mug.glb');
+
+  for (const kind of ['phone', 'coffee'] as const) {
+    const q = HAND_SOCKET_TRANSFORMS[kind].quaternion;
+    const mag = Math.hypot(q[0], q[1], q[2], q[3]);
+    assert.ok(Math.abs(mag - 1) < 0.002);
+  }
+});
 
 test('resolveClipPropSpec maps Sit_Type to real desk chair and Sit_Idle/Sit_Talk to pop-up stool', () => {
   const sitType = resolveClipPropSpec('Sit_Type');

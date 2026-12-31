@@ -1,5 +1,28 @@
 import * as THREE from 'three';
 
+export const PHONE_GLB_URL = '/models/props/cozy-phone.glb';
+export const COFFEE_MUG_GLB_URL = '/models/props/cozy-coffee-mug.glb';
+
+export type SocketTransform = {
+  position: readonly [number, number, number];
+  quaternion: readonly [number, number, number, number];
+};
+
+/**
+ * Exact Blender-derived Hand.L bone-local transforms (`M_bone^-1 * M_prop * R_gltf^-1`)
+ * for attaching standalone upright-at-origin `.glb` props directly via `handLeftBone.add(prop)`.
+ */
+export const HAND_SOCKET_TRANSFORMS: Record<'phone' | 'coffee', SocketTransform> = {
+  phone: {
+    position: [0.03347, 0.08389, 0.04504],
+    quaternion: [-0.32144, 0.52662, -0.56724, 0.54551],
+  },
+  coffee: {
+    position: [-0.06481, 0.05001, 0.03781],
+    quaternion: [-0.49866, -0.26164, -0.10586, 0.81955],
+  },
+};
+
 export type FloorPropKind = 'none' | 'stool' | 'futon';
 export type HandPropKind = 'none' | 'phone' | 'coffee';
 
@@ -256,93 +279,61 @@ export function createFutonProp(
 }
 
 /**
- * Handcrafted pastel clay smartphone positioned dynamically from `Hand.L`'s live
- * palm world matrix inside character-local space (`+X` left, `+Y` up, `+Z` front).
+ * Clones a standalone Blender-authored `.glb` prop (`cozy-phone.glb` or
+ * `cozy-coffee-mug.glb`), adapts its PBR materials to sync with Day/Night
+ * studio lighting, and wraps it with the exact `Hand.L` bone-local socket
+ * transform so it tracks wrist rotation natively with zero drift.
  */
-export function createPhoneProp(
-  ownedGeometries: Set<THREE.BufferGeometry>,
+export function buildSocketPropInstance(
+  sourceScene: THREE.Object3D,
+  kind: 'phone' | 'coffee',
   ownedMaterials: Set<THREE.Material>,
   syncedMats: THREE.MeshStandardMaterial[]
 ): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'RigLab_Smartphone';
+  const socketGroup = new THREE.Group();
+  socketGroup.name = kind === 'phone' ? 'RigLab_Smartphone' : 'RigLab_CoffeeMug';
 
-  const caseMat = makeClayMat('#C5B3E0', ownedMaterials, syncedMats, {
-    roughness: 0.62,
-  });
-  const screenMat = makeClayMat('#EAF6FF', ownedMaterials, syncedMats, {
-    roughness: 0.25,
-    emissive: '#CFE8FF',
-    emissiveIntensity: 0.65,
-  });
-  const camMat = makeClayMat('#3F3654', ownedMaterials, syncedMats, {
-    roughness: 0.45,
-  });
+  const transform = HAND_SOCKET_TRANSFORMS[kind];
+  socketGroup.position.set(
+    transform.position[0],
+    transform.position[1],
+    transform.position[2]
+  );
+  socketGroup.quaternion.set(
+    transform.quaternion[0],
+    transform.quaternion[1],
+    transform.quaternion[2],
+    transform.quaternion[3]
+  );
 
-  // Compact chibi-proportioned smartphone (width X, height Y, thickness Z)
-  const bodyGeo = new THREE.BoxGeometry(0.062, 0.112, 0.013);
-  ownedGeometries.add(bodyGeo);
-  const body = new THREE.Mesh(bodyGeo, caseMat);
-  group.add(body);
+  const instance = sourceScene.clone(true);
+  const clonedMats = new Map<THREE.Material, THREE.Material>();
 
-  // Glowing pastel screen on -Z side (facing character's eyes)
-  const screenGeo = new THREE.PlaneGeometry(0.052, 0.098);
-  ownedGeometries.add(screenGeo);
-  const screen = new THREE.Mesh(screenGeo, screenMat);
-  screen.rotation.y = Math.PI;
-  screen.position.set(0, 0, -0.0072);
-  group.add(screen);
+  instance.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    node.castShadow = false;
+    node.receiveShadow = false;
 
-  // Cute rear camera pill at TOP (+Y) on +Z side (facing outward toward viewer)
-  const camGeo = new THREE.BoxGeometry(0.018, 0.032, 0.004);
-  ownedGeometries.add(camGeo);
-  const cam = new THREE.Mesh(camGeo, camMat);
-  cam.position.set(0.014, 0.03, 0.0075);
-  group.add(cam);
+    const adaptOne = (src: THREE.Material): THREE.Material => {
+      if (!(src instanceof THREE.MeshStandardMaterial)) return src;
+      const existing = clonedMats.get(src);
+      if (existing) return existing;
+      const mat = src.clone();
+      mat.envMapIntensity = 0.24;
+      mat.needsUpdate = true;
+      clonedMats.set(src, mat);
+      ownedMaterials.add(mat);
+      syncedMats.push(mat);
+      return mat;
+    };
 
-  group.visible = false;
-  group.scale.setScalar(0.001);
-  return group;
-}
-
-/**
- * Handcrafted sky-blue clay coffee mug positioned dynamically from `Hand.L`'s live
- * palm world matrix inside character-local space (`+Y` always gravity-upright).
- */
-export function createCoffeeMugProp(
-  ownedGeometries: Set<THREE.BufferGeometry>,
-  ownedMaterials: Set<THREE.Material>,
-  syncedMats: THREE.MeshStandardMaterial[]
-): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'RigLab_CoffeeMug';
-
-  const mugMat = makeClayMat('#A5C8E4', ownedMaterials, syncedMats, {
-    roughness: 0.52,
-  });
-  const coffeeMat = makeClayMat('#4A3123', ownedMaterials, syncedMats, {
-    roughness: 0.35,
+    node.material = Array.isArray(node.material)
+      ? node.material.map(adaptOne)
+      : adaptOne(node.material);
   });
 
-  const bodyGeo = new THREE.CylinderGeometry(0.038, 0.034, 0.084, 22);
-  ownedGeometries.add(bodyGeo);
-  const body = new THREE.Mesh(bodyGeo, mugMat);
-  group.add(body);
-
-  const coffeeGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.01, 18);
-  ownedGeometries.add(coffeeGeo);
-  const coffee = new THREE.Mesh(coffeeGeo, coffeeMat);
-  coffee.position.set(0, 0.038, 0);
-  group.add(coffee);
-
-  // C-handle oriented on +X so curled Hand_Grip fingers wrap around the handle without piercing the mug wall
-  const handleGeo = new THREE.TorusGeometry(0.021, 0.007, 10, 18);
-  ownedGeometries.add(handleGeo);
-  const handle = new THREE.Mesh(handleGeo, mugMat);
-  handle.position.set(0.036, 0, 0);
-  group.add(handle);
-
-  group.visible = false;
-  group.scale.setScalar(0.001);
-  return group;
+  socketGroup.add(instance);
+  socketGroup.visible = false;
+  socketGroup.scale.setScalar(0.001);
+  return socketGroup;
 }

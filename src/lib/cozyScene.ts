@@ -20,10 +20,11 @@ import {
   type SavedOutfitColors,
 } from '@/lib/characterController';
 import {
-  createCoffeeMugProp,
+  buildSocketPropInstance,
+  COFFEE_MUG_GLB_URL,
   createFutonProp,
-  createPhoneProp,
   createStoolProp,
+  PHONE_GLB_URL,
   resolveClipPropSpec,
 } from '@/lib/rigLabProps';
 import type {
@@ -740,37 +741,6 @@ export function mountCozyRoomScene(
       if (activePropSpec.handMorph) {
         applyPropHandMorph(char.model, activePropSpec.handMorph, 1.0);
       }
-
-      // Track live Hand.L palm position in character-local space so held props stay
-      // 100% upright and locked inside the hand with zero glTF bone-roll drift
-      if (char.handLeftSocket && (char.phoneProp.visible || char.coffeeProp.visible)) {
-        char.holder.updateMatrixWorld(true);
-        const palmPos = new THREE.Vector3(0.002, 0.076, -0.001);
-        char.handLeftSocket.localToWorld(palmPos);
-        char.holder.worldToLocal(palmPos);
-
-        if (char.phoneProp.visible) {
-          // Sit cleanly on the -X palm opening so Hand_Phone fingertips grip the right edge
-          // without slicing through the back/camera or grazing the nose at deepest head nod
-          char.phoneProp.position.set(
-            palmPos.x - 0.038,
-            palmPos.y - 0.008,
-            palmPos.z + 0.026
-          );
-          char.phoneProp.rotation.set(-0.42, -0.18, 0.06);
-        }
-
-        if (char.coffeeProp.visible) {
-          // Shift mug body clear of fingers (-X) so the +X handle sits dead-center inside curled Hand_Grip palm
-          const sipLift = THREE.MathUtils.clamp((palmPos.y - 0.8) / 0.14, 0, 1);
-          char.coffeeProp.position.set(
-            palmPos.x - 0.046,
-            palmPos.y - 0.018,
-            palmPos.z + 0.016
-          );
-          char.coffeeProp.rotation.set(sipLift * 0.18, -0.15, 0.02);
-        }
-      }
     }
 
     // Hover spring & warm shader highlight on clickable 3D objects
@@ -832,7 +802,7 @@ export function mountCozyRoomScene(
   const gltfLoader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
 
-  const totalSteps = 9;
+  const totalSteps = 11;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -878,6 +848,14 @@ export function mountCozyRoomScene(
       reportStep('Rigging Lila (26 clips)...');
       return g;
     }),
+    loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
+      reportStep('Loading Blender clay smartphone...');
+      return g;
+    }),
+    loadGltf(gltfLoader, COFFEE_MUG_GLB_URL).then((g) => {
+      reportStep('Loading Blender clay coffee mug...');
+      return g;
+    }),
   ])
     .then(([
       stageGltf,
@@ -889,6 +867,8 @@ export function mountCozyRoomScene(
       backdropNightTex,
       rakaGltf,
       lilaGltf,
+      phoneGltf,
+      mugGltf,
     ]) => {
       if (disposed) {
         roomDayTex.dispose();
@@ -1079,24 +1059,27 @@ export function mountCozyRoomScene(
         floorPropsGroup.add(stoolProp, futonProp);
         scene.add(floorPropsGroup);
 
-        // Hand-socket interactive props driven by Hand.L palm world position in character space
+        // Hand-socket Blender GLB props parented directly to Hand.L bone with exact glTF socket transforms
         let handLeftSocket: THREE.Object3D | null = null;
         model.traverse((obj) => {
           if (!handLeftSocket && /^hand[._]?l$/i.test(obj.name)) {
             handLeftSocket = obj;
           }
         });
-        const phoneProp = createPhoneProp(
-          ownedGeometries,
+        const phoneProp = buildSocketPropInstance(
+          phoneGltf.scene,
+          'phone',
           ownedMaterials,
           characterMaterials
         );
-        const coffeeProp = createCoffeeMugProp(
-          ownedGeometries,
+        const coffeeProp = buildSocketPropInstance(
+          mugGltf.scene,
+          'coffee',
           ownedMaterials,
           characterMaterials
         );
-        holder.add(phoneProp, coffeeProp);
+        const socketTarget: THREE.Object3D = handLeftSocket ?? holder;
+        socketTarget.add(phoneProp, coffeeProp);
 
         hotspotTargets.set(hotspotId, holder);
         hotspotBaseScales.set(hotspotId, holder.scale.clone());
