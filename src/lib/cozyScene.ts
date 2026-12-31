@@ -60,8 +60,10 @@ export type CozySceneApi = {
 };
 
 const STAGE_GLB_URL = '/models/stage/cozy-room-stage.glb';
-const STAGE_DAY_TEX_URL = '/models/stage/stage-day.webp';
-const STAGE_NIGHT_TEX_URL = '/models/stage/stage-night.webp';
+const ROOM_DAY_TEX_URL = '/models/stage/stage-room-day.webp';
+const ROOM_NIGHT_TEX_URL = '/models/stage/stage-room-night.webp';
+const PROPS_DAY_TEX_URL = '/models/stage/stage-props-day.webp';
+const PROPS_NIGHT_TEX_URL = '/models/stage/stage-props-night.webp';
 
 const CAMERA_PRESETS: Record<
   CameraFocusPreset,
@@ -677,7 +679,7 @@ export function mountCozyRoomScene(
   const gltfLoader = new GLTFLoader();
   const texLoader = new THREE.TextureLoader();
 
-  const totalSteps = 5;
+  const totalSteps = 7;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -688,15 +690,23 @@ export function mountCozyRoomScene(
 
   Promise.all([
     loadGltf(gltfLoader, STAGE_GLB_URL).then((g) => {
-      reportStep('Loading Blender room diorama...');
+      reportStep('Loading Blender V2 room diorama...');
       return g;
     }),
-    loadTexture(texLoader, STAGE_DAY_TEX_URL).then((t) => {
-      reportStep('Loading Cycles Day lightmap...');
+    loadTexture(texLoader, ROOM_DAY_TEX_URL).then((t) => {
+      reportStep('Loading Cycles Day room lightmap...');
       return t;
     }),
-    loadTexture(texLoader, STAGE_NIGHT_TEX_URL).then((t) => {
-      reportStep('Loading Cycles Night lightmap...');
+    loadTexture(texLoader, ROOM_NIGHT_TEX_URL).then((t) => {
+      reportStep('Loading Cycles Night room lightmap...');
+      return t;
+    }),
+    loadTexture(texLoader, PROPS_DAY_TEX_URL).then((t) => {
+      reportStep('Loading Cycles Day prop atlas...');
+      return t;
+    }),
+    loadTexture(texLoader, PROPS_NIGHT_TEX_URL).then((t) => {
+      reportStep('Loading Cycles Night prop atlas...');
       return t;
     }),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.raka.modelUrl).then((g) => {
@@ -708,15 +718,19 @@ export function mountCozyRoomScene(
       return g;
     }),
   ])
-    .then(([stageGltf, dayTex, nightTex, rakaGltf, lilaGltf]) => {
+    .then(([stageGltf, roomDayTex, roomNightTex, propsDayTex, propsNightTex, rakaGltf, lilaGltf]) => {
       if (disposed) {
-        dayTex.dispose();
-        nightTex.dispose();
+        roomDayTex.dispose();
+        roomNightTex.dispose();
+        propsDayTex.dispose();
+        propsNightTex.dispose();
         return;
       }
 
-      ownedTextures.add(dayTex);
-      ownedTextures.add(nightTex);
+      ownedTextures.add(roomDayTex);
+      ownedTextures.add(roomNightTex);
+      ownedTextures.add(propsDayTex);
+      ownedTextures.add(propsNightTex);
 
       const stageRoot = stageGltf.scene;
       scene.add(stageRoot);
@@ -731,20 +745,35 @@ export function mountCozyRoomScene(
         'Prop_CoffeeMug',
       ]);
 
-      const sharedStaticMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uDayMap: { value: dayTex },
-          uNightMap: { value: nightTex },
-          uNightMix: stageUniforms.nightMix,
-          uHoverBoost: { value: 0 },
-        },
-        vertexShader: BAKED_STAGE_VERTEX,
-        fragmentShader: BAKED_STAGE_FRAGMENT,
-      });
-      ownedMaterials.add(sharedStaticMat);
+      const makeBakedMat = (dayMap: THREE.Texture, nightMap: THREE.Texture) => {
+        const mat = new THREE.ShaderMaterial({
+          uniforms: {
+            uDayMap: { value: dayMap },
+            uNightMap: { value: nightMap },
+            uNightMix: stageUniforms.nightMix,
+            uHoverBoost: { value: 0 },
+          },
+          vertexShader: BAKED_STAGE_VERTEX,
+          fragmentShader: BAKED_STAGE_FRAGMENT,
+        });
+        ownedMaterials.add(mat);
+        return mat;
+      };
 
-      let spotLila = new THREE.Vector3(-0.6, 0, -0.42);
-      let spotRaka = new THREE.Vector3(0.45, 0.028, 0.35);
+      const sharedRoomMat = makeBakedMat(roomDayTex, roomNightTex);
+      const sharedPropsMat = makeBakedMat(propsDayTex, propsNightTex);
+
+      const usesRoomAtlas = (node: THREE.Object3D): boolean => {
+        if (node.name === 'Stage_Room') return true;
+        if (node instanceof THREE.Mesh) {
+          const mat = Array.isArray(node.material) ? node.material[0] : node.material;
+          if (mat && mat.name === 'MAT_RoomBaked') return true;
+        }
+        return false;
+      };
+
+      let spotLila = new THREE.Vector3(-0.58, 0, -0.44);
+      let spotRaka = new THREE.Vector3(0.45, 0.032, 0.35);
 
       stageRoot.traverse((node) => {
         if (node.name === 'Spot_Lila') {
@@ -781,17 +810,7 @@ export function mountCozyRoomScene(
           hotspotBaseScales.set(hotspotId, node.scale.clone());
           raycastMeshes.push(node);
 
-          const interactiveMat = new THREE.ShaderMaterial({
-            uniforms: {
-              uDayMap: { value: dayTex },
-              uNightMap: { value: nightTex },
-              uNightMix: stageUniforms.nightMix,
-              uHoverBoost: { value: 0 },
-            },
-            vertexShader: BAKED_STAGE_VERTEX,
-            fragmentShader: BAKED_STAGE_FRAGMENT,
-          });
-          ownedMaterials.add(interactiveMat);
+          const interactiveMat = makeBakedMat(propsDayTex, propsNightTex);
           hotspotShaderMaterials.set(hotspotId, interactiveMat);
 
           node.traverse((child) => {
@@ -814,7 +833,7 @@ export function mountCozyRoomScene(
         }
 
         if (node instanceof THREE.Mesh && !node.userData.hotspotId) {
-          node.material = sharedStaticMat;
+          node.material = usesRoomAtlas(node) ? sharedRoomMat : sharedPropsMat;
         }
       });
 

@@ -1,30 +1,38 @@
 """
-Deterministic Blender 5.3 build & Cycles-bake pipeline for Cozy Universe by Rushday.dev.
+Deterministic Blender 5.3 build & Cycles-bake pipeline (Stage V2 — Sooah-Grade Polish)
+for Cozy Universe by Rushday.dev.
 
-Builds a Sooah's Room Folio-inspired pastel cutaway diorama stage, bakes both
-Day and Night Cycles GI/AO lightmaps into a shared 2048px UV atlas across all
-static and interactive room meshes, exports `public/models/stage/cozy-room-stage.glb`,
-and saves visual QA preview renders (with Lila & Raka staged for scale check).
+Upgrades over V1:
+- Procedural wood grain, mossy river pebble shading, and warm Ambient Occlusion
+  cavity tinting baked directly into all clay & wood surfaces.
+- Dual 2048x2048 WebP Cycles lightmap atlases (Atlas 1: Room structure/floor/pond;
+  Atlas 2: Furniture, rich storytelling props, and clickable wooden signposts)
+  for 2x-4x sharper texel density and ultra-creamy contact shadows.
+- Rich lived-in storytelling clutter: staggered chunky floor planks, embossed
+  "COZY!" rug, perforated pegboard with cascading vine plant, headphone stand,
+  daisy flower vase, mechanical keyboard with keycaps, sticky notes, under-desk
+  storage boxes, mini floor lamp, slippers, wall outlets & draped cords, stacked
+  books + pencil cup, plump dual-tone swivel chair, and 3D wooden "RUSHDAY DEV!"
+  letters on the windowsill.
+- Preserves the Cozy & Pets reference corner (bed, sleeping kitty, food bowl)
+  and exact Three.js interactive node contract.
 
 Run:
-  "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" --background --python scripts/blender/build_cozy_stage.py
+  "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --python scripts/blender/build_cozy_stage.py
 """
 
 import math
 import os
 import bpy
-import bmesh
-from mathutils import Vector, Euler
+from mathutils import Vector
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 STAGE_DIR = os.path.join(REPO_ROOT, "public", "models", "stage")
 IMAGES_DIR = os.path.join(REPO_ROOT, "public", "images")
 CHAR_DIR = os.path.join(REPO_ROOT, "public", "models", "cafe")
-SCRATCH_DIR = os.path.join(REPO_ROOT, "scripts", "blender", "_renders")
 
 os.makedirs(STAGE_DIR, exist_ok=True)
 os.makedirs(IMAGES_DIR, exist_ok=True)
-os.makedirs(SCRATCH_DIR, exist_ok=True)
 
 
 def clear_scene():
@@ -45,21 +53,179 @@ def hex_to_rgba(hex_str, alpha=1.0):
     return srgb_to_linear((r, g, b, alpha))
 
 
-def make_clay_mat(name, hex_color, roughness=0.78, emission_hex=None, emission_strength=0.0):
+def blend_hex(hex_a, hex_b, factor):
+    a = hex_to_rgba(hex_a)
+    b = hex_to_rgba(hex_b)
+    return tuple(a[i] * (1.0 - factor) + b[i] * factor for i in range(4))
+
+
+def make_clay_mat(
+    name,
+    hex_color,
+    ao_tint_hex="#C89E92",
+    ao_strength=0.22,
+    ao_dist=0.45,
+    roughness=0.80,
+    emission_hex=None,
+    emission_strength=0.0,
+):
+    """Matte tactile clay shader with warm Ambient Occlusion cavity softening."""
     mat = bpy.data.materials.new(name=name)
-    mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
+
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = hex_to_rgba(hex_color)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.18
+        bsdf.inputs["Specular IOR Level"].default_value = 0.16
+
+    base_col = hex_to_rgba(hex_color)
+    cavity_col = blend_hex(hex_color, ao_tint_hex, 0.55)
+
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 4
+    ao.inputs["Distance"].default_value = ao_dist
+
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.18
+    ramp.color_ramp.elements[1].position = 0.95
+
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["Factor"].default_value = ao_strength
+    mix.inputs["A"].default_value = cavity_col
+    mix.inputs["B"].default_value = base_col
+
+    # Multiply AO factor softly: where AO is 0 (crevice), pull toward warm cavity_col
+    ao_lerp = nt.nodes.new("ShaderNodeMix")
+    ao_lerp.data_type = "RGBA"
+    ao_lerp.inputs["A"].default_value = tuple(
+        base_col[i] * (1.0 - ao_strength) + cavity_col[i] * ao_strength for i in range(4)
+    )
+    ao_lerp.inputs["B"].default_value = base_col
+
+    nt.links.new(ao.outputs["AO"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], ao_lerp.inputs["Factor"])
+    nt.links.new(ao_lerp.outputs["Result"], bsdf.inputs["Base Color"])
+
     if emission_hex and emission_strength > 0.0:
         bsdf.inputs["Emission Color"].default_value = hex_to_rgba(emission_hex)
         bsdf.inputs["Emission Strength"].default_value = emission_strength
+
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def make_wood_mat(
+    name,
+    hex_light,
+    hex_dark,
+    grain_scale=(1.2, 6.5, 1.2),
+    roughness=0.74,
+    ao_strength=0.28,
+):
+    """Warm stylized wood shader with soft procedural grain + cozy crevice AO."""
+    mat = bpy.data.materials.new(name=name)
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = 0.0
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.22
+
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value = grain_scale
+
+    wave = nt.nodes.new("ShaderNodeTexWave")
+    wave.wave_type = "BANDS"
+    wave.bands_direction = "X"
+    wave.inputs["Scale"].default_value = 3.2
+    wave.inputs["Distortion"].default_value = 5.5
+    wave.inputs["Detail"].default_value = 3.0
+    wave.inputs["Detail Scale"].default_value = 1.6
+
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 11.0
+    noise.inputs["Detail"].default_value = 4.0
+    noise.inputs["Roughness"].default_value = 0.55
+
+    grain_mix = nt.nodes.new("ShaderNodeMix")
+    grain_mix.data_type = "FLOAT"
+    grain_mix.inputs["Factor"].default_value = 0.35
+
+    wood_col = nt.nodes.new("ShaderNodeMix")
+    wood_col.data_type = "RGBA"
+    wood_col.inputs["A"].default_value = hex_to_rgba(hex_dark)
+    wood_col.inputs["B"].default_value = hex_to_rgba(hex_light)
+
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 4
+    ao.inputs["Distance"].default_value = 0.42
+
+    ao_tint = nt.nodes.new("ShaderNodeMix")
+    ao_tint.data_type = "RGBA"
+    ao_tint.blend_type = "MULTIPLY"
+    ao_tint.inputs["Factor"].default_value = ao_strength
+
+    ao_ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ao_ramp.color_ramp.elements[0].position = 0.12
+    ao_ramp.color_ramp.elements[0].color = hex_to_rgba("#9B6B50")
+    ao_ramp.color_ramp.elements[1].position = 0.92
+    ao_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
+
+    nt.links.new(coord.outputs["Object"], mapping.inputs["Vector"])
+    nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
+    nt.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
+    nt.links.new(wave.outputs["Fac"], grain_mix.inputs["A"])
+    nt.links.new(noise.outputs["Fac"], grain_mix.inputs["B"])
+    nt.links.new(grain_mix.outputs["Result"], wood_col.inputs["Factor"])
+
+    nt.links.new(ao.outputs["AO"], ao_ramp.inputs["Fac"])
+    nt.links.new(wood_col.outputs["Result"], ao_tint.inputs["A"])
+    nt.links.new(ao_ramp.outputs["Color"], ao_tint.inputs["B"])
+    nt.links.new(ao_tint.outputs["Result"], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def make_mossy_pebble_mat(name):
+    """Smooth off-white river pebble with organic procedural sage moss patches on top."""
+    mat = bpy.data.materials.new(name=name)
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.84
+    bsdf.inputs["Metallic"].default_value = 0.0
+
+    geom = nt.nodes.new("ShaderNodeNewGeometry")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 4.2
+    noise.inputs["Detail"].default_value = 3.0
+
+    mult = nt.nodes.new("ShaderNodeMath")
+    mult.operation = "MULTIPLY"
+
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.36
+    ramp.color_ramp.elements[0].color = hex_to_rgba("#F1ECE4")
+    ramp.color_ramp.elements[1].position = 0.60
+    ramp.color_ramp.elements[1].color = hex_to_rgba("#9DC384")
+
+    nt.links.new(geom.outputs["Normal"], sep.inputs["Vector"])
+    nt.links.new(geom.outputs["Position"], noise.inputs["Vector"])
+    nt.links.new(sep.outputs["Z"], mult.inputs[0])
+    nt.links.new(noise.outputs["Fac"], mult.inputs[1])
+    nt.links.new(mult.outputs["Value"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 
@@ -69,16 +235,6 @@ def set_smooth(obj):
         return
     for poly in obj.data.polygons:
         poly.use_smooth = True
-
-
-def add_bevel(obj, width=0.03, segments=3):
-    mod = obj.modifiers.new(name="Bevel", type="BEVEL")
-    mod.width = width
-    mod.segments = segments
-    mod.limit_method = "ANGLE"
-    mod.angle_limit = math.radians(32)
-    mod.use_clamp_overlap = True
-    return mod
 
 
 def apply_modifiers(obj):
@@ -92,27 +248,41 @@ def apply_modifiers(obj):
     obj.select_set(False)
 
 
-def create_box(name, size, loc, rot=(0, 0, 0), mat=None, bevel=0.025, segments=3):
+def create_box(name, size, loc, rot=(0, 0, 0), mat=None, bevel=0.025, segments=3, subsurf=0):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = size
     bpy.ops.object.transform_apply(scale=True)
     if bevel > 0:
-        add_bevel(obj, width=bevel, segments=segments)
-        apply_modifiers(obj)
+        mod = obj.modifiers.new(name="Bevel", type="BEVEL")
+        mod.width = bevel
+        mod.segments = segments
+        mod.limit_method = "ANGLE"
+        mod.angle_limit = math.radians(32)
+        mod.use_clamp_overlap = True
+    if subsurf > 0:
+        sub = obj.modifiers.new(name="Subsurf", type="SUBSURF")
+        sub.levels = subsurf
+        sub.render_levels = subsurf
+    apply_modifiers(obj)
     if mat:
         obj.data.materials.append(mat)
     set_smooth(obj)
     return obj
 
 
-def create_cylinder(name, radius, depth, loc, rot=(0, 0, 0), mat=None, vertices=32, bevel=0.015):
+def create_cylinder(name, radius, depth, loc, rot=(0, 0, 0), mat=None, vertices=28, bevel=0.015):
     bpy.ops.mesh.primitive_cylinder_add(vertices=vertices, radius=radius, depth=depth, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
     if bevel > 0:
-        add_bevel(obj, width=bevel, segments=3)
+        mod = obj.modifiers.new(name="Bevel", type="BEVEL")
+        mod.width = bevel
+        mod.segments = 3
+        mod.limit_method = "ANGLE"
+        mod.angle_limit = math.radians(32)
+        mod.use_clamp_overlap = True
         apply_modifiers(obj)
     if mat:
         obj.data.materials.append(mat)
@@ -120,7 +290,7 @@ def create_cylinder(name, radius, depth, loc, rot=(0, 0, 0), mat=None, vertices=
     return obj
 
 
-def create_sphere(name, radius, scale, loc, rot=(0, 0, 0), mat=None, segments=24, rings=16):
+def create_sphere(name, radius, scale, loc, rot=(0, 0, 0), mat=None, segments=22, rings=14):
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segments, ring_count=rings, radius=radius, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
@@ -130,6 +300,70 @@ def create_sphere(name, radius, scale, loc, rot=(0, 0, 0), mat=None, segments=24
         obj.data.materials.append(mat)
     set_smooth(obj)
     return obj
+
+
+def create_torus(name, major_r, minor_r, loc, rot=(0, 0, 0), scale=(1, 1, 1), mat=None, major_seg=28, minor_seg=14):
+    bpy.ops.mesh.primitive_torus_add(
+        major_segments=major_seg,
+        minor_segments=minor_seg,
+        major_radius=major_r,
+        minor_radius=minor_r,
+        location=loc,
+        rotation=rot,
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.scale = scale
+    bpy.ops.object.transform_apply(scale=True)
+    if mat:
+        obj.data.materials.append(mat)
+    set_smooth(obj)
+    return obj
+
+
+def create_tube_curve(name, points, bevel_depth, mat):
+    curve_data = bpy.data.curves.new(name, type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.bevel_depth = bevel_depth
+    curve_data.bevel_resolution = 3
+    spline = curve_data.splines.new("BEZIER")
+    spline.bezier_points.add(len(points) - 1)
+    for i, p in enumerate(points):
+        bp = spline.bezier_points[i]
+        bp.co = Vector(p)
+        bp.handle_left_type = "AUTO"
+        bp.handle_right_type = "AUTO"
+    obj = bpy.data.objects.new(name, curve_data)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    mesh_obj = bpy.context.active_object
+    mesh_obj.data.materials.append(mat)
+    set_smooth(mesh_obj)
+    mesh_obj.select_set(False)
+    return mesh_obj
+
+
+def create_3d_text(text_str, loc, rot, size, depth, mat, bevel=0.004, spacing=1.05):
+    bpy.ops.object.text_add(location=loc, rotation=rot)
+    txt = bpy.context.active_object
+    txt.data.body = text_str
+    txt.data.align_x = "CENTER"
+    txt.data.align_y = "CENTER"
+    txt.data.size = size
+    txt.data.extrude = depth
+    txt.data.bevel_depth = bevel
+    txt.data.bevel_resolution = 2
+    txt.data.space_character = spacing
+    bpy.context.view_layer.objects.active = txt
+    txt.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    mesh_obj = bpy.context.active_object
+    mesh_obj.data.materials.append(mat)
+    set_smooth(mesh_obj)
+    mesh_obj.select_set(False)
+    return mesh_obj
 
 
 def join_objects(objs, target_name, pivot=None):
@@ -153,30 +387,7 @@ def join_objects(objs, target_name, pivot=None):
     return joined
 
 
-def create_sign_text(text_str, loc, rot, size, depth, mat):
-    bpy.ops.object.text_add(location=loc, rotation=rot)
-    txt = bpy.context.active_object
-    txt.data.body = text_str
-    txt.data.align_x = "CENTER"
-    txt.data.align_y = "CENTER"
-    txt.data.size = size
-    txt.data.extrude = depth
-    txt.data.bevel_depth = 0.004
-    txt.data.bevel_resolution = 2
-    txt.data.space_character = 1.05
-    bpy.context.view_layer.objects.active = txt
-    txt.select_set(True)
-    bpy.ops.object.convert(target="MESH")
-    mesh_obj = bpy.context.active_object
-    mesh_obj.data.materials.append(mat)
-    set_smooth(mesh_obj)
-    mesh_obj.select_set(False)
-    return mesh_obj
-
-
 def create_catenary_lights(p0, p1, sag, count, wire_mat, bulb_mat):
-    wire_objs = []
-    bulb_objs = []
     pts = []
     steps = count + 1
     for i in range(steps + 1):
@@ -184,403 +395,636 @@ def create_catenary_lights(p0, p1, sag, count, wire_mat, bulb_mat):
         x = p0[0] + (p1[0] - p0[0]) * t
         y = p0[1] + (p1[1] - p0[1]) * t
         z = p0[2] + (p1[2] - p0[2]) * t - sag * 4.0 * t * (1.0 - t)
-        pts.append(Vector((x, y, z)))
+        pts.append((x, y, z))
 
-    # Wire curve
-    curve_data = bpy.data.curves.new("StringWire", type="CURVE")
-    curve_data.dimensions = "3D"
-    curve_data.bevel_depth = 0.006
-    curve_data.bevel_resolution = 2
-    spline = curve_data.splines.new("POLY")
-    spline.points.add(len(pts) - 1)
-    for idx, p in enumerate(pts):
-        spline.points[idx].co = (p.x, p.y, p.z, 1.0)
-    wire_obj = bpy.data.objects.new("StringWireObj", curve_data)
-    bpy.context.collection.objects.link(wire_obj)
-    bpy.context.view_layer.objects.active = wire_obj
-    wire_obj.select_set(True)
-    bpy.ops.object.convert(target="MESH")
-    wire_mesh = bpy.context.active_object
-    wire_mesh.data.materials.append(wire_mat)
-    wire_mesh.select_set(False)
-    wire_objs.append(wire_mesh)
-
+    wire = create_tube_curve("FairyWire", pts, 0.006, wire_mat)
+    bulbs = []
     for i in range(1, count + 1):
         p = pts[i]
-        b = create_sphere(f"Bulb_{i}", 0.036, (1.0, 1.0, 1.12), (p.x, p.y, p.z - 0.032), mat=bulb_mat, segments=12, rings=8)
-        bulb_objs.append(b)
+        bulbs.append(
+            create_sphere(
+                f"Bulb_{i}",
+                0.036,
+                (1.0, 1.0, 1.15),
+                (p[0], p[1], p[2] - 0.032),
+                mat=bulb_mat,
+                segments=12,
+                rings=8,
+            )
+        )
+    return [wire], bulbs
 
-    return wire_objs, bulb_objs
 
-
-def build_cozy_room():
-    # Palette inspired by Sooah's Room Folio + harmonized with Lila & Raka warm clay
+def build_cozy_room_v2():
     mats = {
-        "pond": make_clay_mat("M_Pond", "#A5CEF0", roughness=0.45),
-        "plinth": make_clay_mat("M_Plinth", "#F7EFEA", roughness=0.82),
-        "wall": make_clay_mat("M_Wall", "#FAF3F2", roughness=0.86),
-        "oak_light": make_clay_mat("M_OakLight", "#E2B284", roughness=0.76),
-        "oak_mid": make_clay_mat("M_OakMid", "#D49B6A", roughness=0.78),
-        "oak_warm": make_clay_mat("M_OakWarm", "#C78756", roughness=0.78),
-        "oak_dark": make_clay_mat("M_OakDark", "#9C643C", roughness=0.80),
-        "sign_text": make_clay_mat("M_SignText", "#FFF7EC", roughness=0.72),
-        "blush": make_clay_mat("M_Blush", "#F3C6D3", roughness=0.82),
-        "lilac": make_clay_mat("M_Lilac", "#D9C8EC", roughness=0.80),
-        "lilac_deep": make_clay_mat("M_LilacDeep", "#B59FD1", roughness=0.78),
-        "cream": make_clay_mat("M_Cream", "#FFF6E9", roughness=0.82),
-        "pebble": make_clay_mat("M_Pebble", "#ECE7DF", roughness=0.85),
-        "moss": make_clay_mat("M_Moss", "#97BE83", roughness=0.86),
-        "leaf": make_clay_mat("M_Leaf", "#77AA6F", roughness=0.78),
-        "leaf_dark": make_clay_mat("M_LeafDark", "#5E8E5A", roughness=0.80),
-        "coral": make_clay_mat("M_Coral", "#E58B76", roughness=0.80),
-        "butter": make_clay_mat("M_Butter", "#F6D48A", roughness=0.80),
-        "mint": make_clay_mat("M_Mint", "#A9D5C0", roughness=0.80),
-        "slate": make_clay_mat("M_Slate", "#4A4352", roughness=0.65),
-        "screen": make_clay_mat("M_Screen", "#F8DFEB", roughness=0.35, emission_hex="#FFEBF4", emission_strength=0.45),
-        "lamp_glow": make_clay_mat("M_LampGlow", "#FFE6A8", roughness=0.40, emission_hex="#FFCF70", emission_strength=0.35),
-        "window_glow": make_clay_mat("M_WindowGlow", "#FFF5DC", roughness=0.50, emission_hex="#FFF2CC", emission_strength=0.55),
-        "string_bulb": make_clay_mat("M_StringBulb", "#FFF1C4", roughness=0.35, emission_hex="#FFE094", emission_strength=0.35),
-        "pet_fur": make_clay_mat("M_PetFur", "#F2C68F", roughness=0.84),
-        "pet_nose": make_clay_mat("M_PetNose", "#D97C73", roughness=0.72),
+        # Surfaces & Structure
+        "pond": make_clay_mat("M_Pond", "#ABD5F7", ao_tint_hex="#7BAED6", ao_strength=0.18, roughness=0.38),
+        "plinth": make_clay_mat("M_Plinth", "#FCF7F5", ao_tint_hex="#D5C0BA", ao_strength=0.22, roughness=0.80),
+        "wall": make_clay_mat("M_Wall", "#FFF9F8", ao_tint_hex="#DFC7CB", ao_strength=0.24, ao_dist=0.65, roughness=0.84),
+        # Wood variations with soft procedural grain
+        "oak_floor_a": make_wood_mat("M_OakFloorA", "#E9BB8D", "#D69D6C", grain_scale=(1.0, 5.5, 1.0)),
+        "oak_floor_b": make_wood_mat("M_OakFloorB", "#E2B080", "#CC8F5E", grain_scale=(1.2, 6.2, 1.0)),
+        "oak_floor_c": make_wood_mat("M_OakFloorC", "#DFAA7A", "#C78958", grain_scale=(0.9, 5.0, 1.0)),
+        "oak_desk": make_wood_mat("M_OakDesk", "#EBC196", "#D6A170", grain_scale=(1.2, 4.5, 1.2), roughness=0.70),
+        "oak_trim": make_wood_mat("M_OakTrim", "#DBA372", "#BD8050", grain_scale=(2.0, 4.5, 2.0)),
+        "oak_dark": make_wood_mat("M_OakDark", "#A87046", "#875330", grain_scale=(2.0, 5.0, 2.0)),
+        "sign_wood": make_wood_mat("M_SignWood", "#E5AE7C", "#C98D5C", grain_scale=(1.5, 4.0, 1.5)),
+        "sign_text": make_clay_mat("M_SignText", "#FFFBF4", ao_tint_hex="#E5C8A8", ao_strength=0.16, roughness=0.68),
+        # Pastel Clay Props
+        "blush": make_clay_mat("M_Blush", "#F7CEDB", ao_tint_hex="#CE96AA", ao_strength=0.24),
+        "blush_soft": make_clay_mat("M_BlushSoft", "#FCE3EC", ao_tint_hex="#D6A9B9", ao_strength=0.20),
+        "lilac": make_clay_mat("M_Lilac", "#DFCEF2", ao_tint_hex="#B19AC9", ao_strength=0.24),
+        "lilac_deep": make_clay_mat("M_LilacDeep", "#C4AFDF", ao_tint_hex="#927BB0", ao_strength=0.26),
+        "sky": make_clay_mat("M_Sky", "#9DC9EC", ao_tint_hex="#6E9CC4", ao_strength=0.24),
+        "sky_deep": make_clay_mat("M_SkyDeep", "#6B9CC4", ao_tint_hex="#477396", ao_strength=0.25),
+        "cream": make_clay_mat("M_Cream", "#FFF9F0", ao_tint_hex="#DEC9B6", ao_strength=0.20),
+        "pebble": make_mossy_pebble_mat("M_MossyPebble"),
+        "leaf": make_clay_mat("M_Leaf", "#80B574", ao_tint_hex="#55844C", ao_strength=0.24),
+        "leaf_dark": make_clay_mat("M_LeafDark", "#63965A", ao_tint_hex="#416B3A", ao_strength=0.26),
+        "coral": make_clay_mat("M_Coral", "#EC947E", ao_tint_hex="#BD6753", ao_strength=0.24),
+        "terracotta": make_clay_mat("M_Terracotta", "#D88972", ao_tint_hex="#A35A45", ao_strength=0.26),
+        "kraft": make_clay_mat("M_Kraft", "#C99B72", ao_tint_hex="#966A45", ao_strength=0.28),
+        "kraft_lid": make_clay_mat("M_KraftLid", "#B5855C", ao_tint_hex="#825836", ao_strength=0.28),
+        "butter": make_clay_mat("M_Butter", "#FAD88C", ao_tint_hex="#CCA04E", ao_strength=0.22),
+        "mint": make_clay_mat("M_Mint", "#B2DFC9", ao_tint_hex="#7CB098", ao_strength=0.22),
+        "slate": make_clay_mat("M_Slate", "#4A4252", ao_tint_hex="#26202C", ao_strength=0.25, roughness=0.62),
+        "cord": make_clay_mat("M_Cord", "#3D3744", ao_tint_hex="#1D1922", ao_strength=0.20, roughness=0.58),
+        "gold_accent": make_clay_mat("M_GoldAccent", "#E8B058", ao_tint_hex="#B57E2C", ao_strength=0.22, roughness=0.55),
+        # Luminous Accents
+        "screen": make_clay_mat("M_Screen", "#FFF4F8", ao_strength=0.05, roughness=0.30, emission_hex="#FFF4F8", emission_strength=0.55),
+        "lamp_glow": make_clay_mat("M_LampGlow", "#FFEAB2", ao_strength=0.05, roughness=0.35, emission_hex="#FFD275", emission_strength=0.45),
+        "window_glow": make_clay_mat("M_WindowGlow", "#FFF8E6", ao_strength=0.0, roughness=0.45, emission_hex="#FFF5D8", emission_strength=0.75),
+        "string_bulb": make_clay_mat("M_StringBulb", "#FFF4CE", ao_strength=0.05, roughness=0.35, emission_hex="#FFE39E", emission_strength=0.45),
+        # Pet Corner
+        "pet_fur": make_clay_mat("M_PetFur", "#F5CB95", ao_tint_hex="#C7945E", ao_strength=0.24),
+        "pet_nose": make_clay_mat("M_PetNose", "#DC7D74", ao_tint_hex="#A8524B", ao_strength=0.20),
     }
 
-    static_parts = []
+    room_parts = []
+    prop_parts = []
 
-    # 1. Pastel Pond Base (organic soft disc underneath plinth)
-    pond = create_cylinder("Pond", 2.72, 0.20, (0.05, -0.05, -0.38), mat=mats["pond"], vertices=56, bevel=0.075)
-    static_parts.append(pond)
+    # =========================================================================
+    # ATLAS 1 — STAGE ROOM STRUCTURE (Pond, Plinth, Staggered Floor, Walls, Rug)
+    # =========================================================================
 
-    # Rounded square ivory plinth sitting in pond
-    plinth = create_box("Plinth", (3.86, 3.86, 0.26), (0.0, 0.0, -0.17), mat=mats["plinth"], bevel=0.09, segments=4)
-    static_parts.append(plinth)
+    # 1. Soft Pastel Pond + Thick Rounded Plinth Slab
+    room_parts.append(create_cylinder("Pond", 2.82, 0.22, (0.06, -0.06, -0.40), mat=mats["pond"], vertices=64, bevel=0.085))
+    room_parts.append(create_box("Plinth_Upper", (3.88, 3.88, 0.28), (0.0, 0.0, -0.18), mat=mats["plinth"], bevel=0.10, segments=4))
+    room_parts.append(create_box("Plinth_Lip", (3.72, 3.72, 0.14), (0.0, 0.0, -0.30), mat=mats["cream"], bevel=0.06, segments=3))
 
-    # Pebbles + Moss + Leaves around pond front rim (visible from camera at +X, -Y)
+    # Organic Mossy River Pebbles + Plump Teardrop Leaves around pond front
     pebble_specs = [
-        ((1.88, -1.65, -0.25), (0.28, 0.20, 0.10), 0.4),
-        ((1.12, -2.28, -0.26), (0.34, 0.22, 0.11), -0.2),
-        ((-0.05, -2.42, -0.26), (0.26, 0.19, 0.10), 0.3),
-        ((-1.18, -2.24, -0.25), (0.32, 0.21, 0.11), 0.7),
-        ((2.28, -0.62, -0.25), (0.30, 0.21, 0.10), -0.5),
-        ((2.32, 0.55, -0.26), (0.27, 0.19, 0.10), 0.2),
-        ((1.95, 1.55, -0.25), (0.25, 0.18, 0.10), 0.8),
-        ((-2.15, -1.15, -0.25), (0.28, 0.20, 0.10), -0.4),
+        ((1.94, -1.68, -0.26), (0.31, 0.22, 0.12), 0.42),
+        ((1.16, -2.32, -0.27), (0.36, 0.24, 0.12), -0.22),
+        ((-0.04, -2.48, -0.27), (0.28, 0.20, 0.11), 0.31),
+        ((-1.22, -2.28, -0.26), (0.35, 0.23, 0.12), 0.72),
+        ((2.34, -0.62, -0.26), (0.32, 0.22, 0.11), -0.48),
+        ((2.38, 0.58, -0.27), (0.29, 0.21, 0.11), 0.22),
+        ((2.00, 1.60, -0.26), (0.28, 0.20, 0.11), 0.80),
+        ((-2.20, -1.16, -0.26), (0.30, 0.21, 0.11), -0.42),
     ]
     for idx, (pos, sc, rz) in enumerate(pebble_specs):
-        static_parts.append(create_sphere(f"Pebble_{idx}", 1.0, sc, pos, (0, 0, rz), mat=mats["pebble"], segments=18, rings=12))
-        static_parts.append(create_sphere(f"Moss_{idx}", 1.0, (sc[0] * 0.65, sc[1] * 0.58, sc[2] * 0.52),
-                                          (pos[0] + 0.03, pos[1] - 0.02, pos[2] + sc[2] * 0.55), (0, 0, rz),
-                                          mat=mats["moss"], segments=12, rings=8))
+        room_parts.append(create_sphere(f"Pebble_{idx}", 1.0, sc, pos, (0.04, -0.03, rz), mat=mats["pebble"], segments=22, rings=14))
 
     leaf_clusters = [
-        (1.62, -2.02, -0.18, 0.35),
-        (2.15, -1.15, -0.18, -0.4),
-        (0.55, -2.35, -0.18, 0.1),
-        (-1.68, -1.92, -0.18, 0.65),
-        (2.18, 1.08, -0.18, -0.8),
+        (1.66, -2.06, -0.20, 0.35),
+        (2.20, -1.18, -0.20, -0.42),
+        (0.56, -2.40, -0.20, 0.12),
+        (-1.72, -1.96, -0.20, 0.65),
+        (2.24, 1.12, -0.20, -0.78),
+        (-0.62, -2.44, -0.20, -0.15),
     ]
     for c_idx, (cx, cy, cz, base_rot) in enumerate(leaf_clusters):
         for j, (dx, dy, h, tilt, m_key) in enumerate([
-            (0.0, 0.0, 0.34, 0.18, "leaf"),
-            (0.11, -0.05, 0.26, 0.35, "leaf_dark"),
-            (-0.09, 0.06, 0.22, -0.28, "leaf"),
+            (0.0, 0.0, 0.38, 0.16, "leaf"),
+            (0.11, -0.05, 0.29, 0.34, "leaf_dark"),
+            (-0.09, 0.06, 0.24, -0.26, "leaf"),
         ]):
-            static_parts.append(
+            room_parts.append(
                 create_sphere(
                     f"PondLeaf_{c_idx}_{j}",
                     1.0,
-                    (0.085, 0.035, h),
+                    (0.095, 0.04, h),
                     (cx + dx, cy + dy, cz + h * 0.62),
                     (tilt, 0.12 * (j - 1), base_rot + j * 0.55),
                     mat=mats[m_key],
-                    segments=12,
+                    segments=14,
                     rings=10,
                 )
             )
 
-    # 2. Wooden Plank Floor (10 individual softly beveled planks, top surface at Z = 0.0)
-    num_planks = 10
-    plank_w = 3.56 / num_planks
-    oak_cycle = [mats["oak_light"], mats["oak_mid"], mats["oak_light"], mats["oak_warm"]]
-    for i in range(num_planks):
-        px = -1.78 + plank_w * (i + 0.5)
-        static_parts.append(
-            create_box(
-                f"FloorPlank_{i}",
-                (plank_w - 0.012, 3.56, 0.06),
-                (px, 0.0, -0.03),
-                mat=oak_cycle[i % len(oak_cycle)],
-                bevel=0.014,
-                segments=3,
+    # 2. Staggered Chunky Wooden Floor Planks (real cross-joints like Sooah's Room!)
+    num_cols = 10
+    col_w = 3.56 / num_cols
+    floor_mats = [mats["oak_floor_a"], mats["oak_floor_b"], mats["oak_floor_a"], mats["oak_floor_c"]]
+    split_patterns = [
+        [-1.78, -0.35, 0.95, 1.78],
+        [-1.78, -0.95, 0.45, 1.78],
+        [-1.78, -0.10, 1.15, 1.78],
+        [-1.78, -0.65, 0.68, 1.78],
+    ]
+    for i in range(num_cols):
+        px = -1.78 + col_w * (i + 0.5)
+        splits = split_patterns[i % len(split_patterns)]
+        for s_idx in range(len(splits) - 1):
+            y0, y1 = splits[s_idx], splits[s_idx + 1]
+            seg_len = (y1 - y0) - 0.018
+            py = (y0 + y1) * 0.5
+            z_var = ((i + s_idx) % 3 - 1) * 0.0022
+            room_parts.append(
+                create_box(
+                    f"Plank_{i}_{s_idx}",
+                    (col_w - 0.016, seg_len, 0.075),
+                    (px, py, -0.036 + z_var),
+                    mat=floor_mats[(i + s_idx) % len(floor_mats)],
+                    bevel=0.017,
+                    segments=3,
+                )
             )
-        )
 
-    # 3. Cutaway Walls (Left wall at X = -1.80, Right wall at Y = +1.80 with window cutout)
-    # Left wall (solid)
-    static_parts.append(create_box("Wall_Left", (0.22, 3.82, 2.62), (-1.82, 0.0, 1.31), mat=mats["wall"], bevel=0.035, segments=3))
+    # 3. Cutaway Walls + Baseboards + Seamless L-Shaped Chunky Roof Cornice
+    room_parts.append(create_box("Wall_Left", (0.24, 3.84, 2.66), (-1.82, 0.0, 1.33), mat=mats["wall"], bevel=0.04, segments=3))
+    # Right wall around recessed window opening (X: 0.25..1.35, Z: 0.96..2.10)
+    room_parts.append(create_box("Wall_Right_LeftPier", (2.20, 0.24, 2.66), (-0.84, 1.82, 1.33), mat=mats["wall"], bevel=0.035, segments=3))
+    room_parts.append(create_box("Wall_Right_RightPier", (0.60, 0.24, 2.66), (1.64, 1.82, 1.33), mat=mats["wall"], bevel=0.035, segments=3))
+    room_parts.append(create_box("Wall_Right_BelowWin", (1.16, 0.24, 0.98), (0.80, 1.82, 0.49), mat=mats["wall"], bevel=0.03, segments=3))
+    room_parts.append(create_box("Wall_Right_AboveWin", (1.16, 0.24, 0.58), (0.80, 1.82, 2.37), mat=mats["wall"], bevel=0.03, segments=3))
 
-    # Right wall built cleanly around a real recessed window opening (X from 0.25 to 1.35, Z from 0.95 to 2.10)
-    static_parts.append(create_box("Wall_Right_LeftPier", (2.18, 0.22, 2.62), (-0.84, 1.82, 1.31), mat=mats["wall"], bevel=0.03, segments=3))
-    static_parts.append(create_box("Wall_Right_RightPier", (0.58, 0.22, 2.62), (1.64, 1.82, 1.31), mat=mats["wall"], bevel=0.03, segments=3))
-    static_parts.append(create_box("Wall_Right_BelowWin", (1.16, 0.22, 0.98), (0.80, 1.82, 0.49), mat=mats["wall"], bevel=0.025, segments=3))
-    static_parts.append(create_box("Wall_Right_AboveWin", (1.16, 0.22, 0.56), (0.80, 1.82, 2.34), mat=mats["wall"], bevel=0.025, segments=3))
+    # Wooden Baseboards
+    room_parts.append(create_box("Baseboard_Left", (0.06, 3.58, 0.14), (-1.68, 0.0, 0.07), mat=mats["cream"], bevel=0.016))
+    room_parts.append(create_box("Baseboard_Right", (3.58, 0.06, 0.14), (0.0, 1.68, 0.07), mat=mats["cream"], bevel=0.016))
 
-    # Baseboards
-    static_parts.append(create_box("Baseboard_Left", (0.05, 3.56, 0.14), (-1.69, 0.0, 0.07), mat=mats["cream"], bevel=0.015, segments=2))
-    static_parts.append(create_box("Baseboard_Right", (3.56, 0.05, 0.14), (0.0, 1.69, 0.07), mat=mats["cream"], bevel=0.015, segments=2))
+    # Chunky Stepped Oak Roof Cornice with Corner Cap (eliminates V1 top corner seam!)
+    room_parts.append(create_box("RoofBeam_Left", (0.44, 4.04, 0.24), (-1.84, -0.02, 2.74), mat=mats["oak_trim"], bevel=0.055, segments=4))
+    room_parts.append(create_box("RoofBeam_Right", (4.04, 0.44, 0.24), (-0.02, 1.84, 2.74), mat=mats["oak_trim"], bevel=0.055, segments=4))
+    room_parts.append(create_box("RoofBeam_CornerCap", (0.48, 0.48, 0.25), (-1.84, 1.84, 2.745), mat=mats["oak_trim"], bevel=0.055, segments=4))
+    # Subtle lower trim molding directly under roof beam
+    room_parts.append(create_box("RoofTrim_Left", (0.30, 3.92, 0.07), (-1.82, -0.02, 2.60), mat=mats["oak_desk"], bevel=0.02))
+    room_parts.append(create_box("RoofTrim_Right", (3.92, 0.30, 0.07), (-0.02, 1.82, 2.60), mat=mats["oak_desk"], bevel=0.02))
 
-    # Chunky beveled wooden roof cornice crowning both walls (signature Sooah silhouette)
-    static_parts.append(create_box("RoofBeam_Left", (0.42, 4.02, 0.24), (-1.84, -0.02, 2.71), mat=mats["oak_mid"], bevel=0.055, segments=3))
-    static_parts.append(create_box("RoofBeam_Right", (4.02, 0.42, 0.24), (-0.02, 1.84, 2.71), mat=mats["oak_mid"], bevel=0.055, segments=3))
-
-    # 4. Cozy Window Frame, Sill, Blinds & Glowing Sky Backing
-    wx, wy, wz = 0.80, 1.72, 1.52
-    static_parts.append(create_box("Win_TopFrame", (1.28, 0.14, 0.11), (wx, wy, 2.12), mat=mats["oak_warm"], bevel=0.022))
-    static_parts.append(create_box("Win_Sill", (1.30, 0.22, 0.09), (wx, wy - 0.04, 0.94), mat=mats["oak_warm"], bevel=0.022))
-    static_parts.append(create_box("Win_LeftFrame", (0.09, 0.12, 1.18), (0.24, wy, wz), mat=mats["oak_warm"], bevel=0.018))
-    static_parts.append(create_box("Win_RightFrame", (0.09, 0.12, 1.18), (1.36, wy, wz), mat=mats["oak_warm"], bevel=0.018))
-    static_parts.append(create_box("Win_MidBar", (1.10, 0.06, 0.06), (wx, wy + 0.04, 1.52), mat=mats["oak_light"], bevel=0.012))
-    # Mini blinds (3 soft cream slats near top)
+    # Window Frame, Sill, and Raised Blinds
+    wx, wy, wz = 0.80, 1.72, 1.53
+    room_parts.append(create_box("Win_TopFrame", (1.30, 0.15, 0.12), (wx, wy, 2.13), mat=mats["oak_trim"], bevel=0.026))
+    room_parts.append(create_box("Win_Sill", (1.34, 0.26, 0.095), (wx, wy - 0.05, 0.94), mat=mats["oak_trim"], bevel=0.025))
+    room_parts.append(create_box("Win_LeftFrame", (0.10, 0.13, 1.18), (0.24, wy, wz), mat=mats["oak_trim"], bevel=0.02))
+    room_parts.append(create_box("Win_RightFrame", (0.10, 0.13, 1.18), (1.36, wy, wz), mat=mats["oak_trim"], bevel=0.02))
+    room_parts.append(create_box("Win_MidBar", (1.10, 0.06, 0.065), (wx, wy + 0.04, 1.53), mat=mats["oak_desk"], bevel=0.014))
     for b_i in range(4):
-        static_parts.append(create_box(f"Blind_{b_i}", (1.06, 0.04, 0.045), (wx, wy - 0.02, 2.02 - b_i * 0.06), mat=mats["cream"], bevel=0.01))
-    # Window glow panel (separate mesh so Night mode can boost glow)
+        room_parts.append(create_box(f"Blind_{b_i}", (1.08, 0.045, 0.048), (wx, wy - 0.02, 2.02 - b_i * 0.058), mat=mats["cream"], bevel=0.012))
+
     window_glow = create_box("Prop_WindowGlow", (1.08, 0.04, 1.12), (wx, 1.88, wz), mat=mats["window_glow"], bevel=0.0)
 
-    # 5. Cozy Creator Desk & Accessories (against Left Wall X = -1.80)
-    # Desk tabletop at Z = 0.72, legs grounded at Z = 0.0
-    desk_cx, desk_cy = -1.26, 0.42
-    static_parts.append(create_box("Desk_Top", (0.82, 1.72, 0.075), (desk_cx, desk_cy, 0.70), mat=mats["oak_light"], bevel=0.022))
-    for lx, ly in [(-1.58, -0.34), (-0.94, -0.34), (-1.58, 1.18), (-0.94, 1.18)]:
-        static_parts.append(create_cylinder(f"DeskLeg_{lx}_{ly}", 0.036, 0.67, (lx, ly, 0.335), mat=mats["oak_mid"], vertices=16, bevel=0.008))
+    # Woven Pastel Front Rug with Subtle Raised "COZY!" Lettering (like Sooah's WELCOME! mat)
+    room_parts.append(create_box("FrontRug_Main", (1.66, 1.30, 0.032), (0.42, -0.44, 0.016), mat=mats["lilac"], bevel=0.016, segments=4))
+    room_parts.append(create_box("FrontRug_Inner", (1.44, 1.08, 0.036), (0.42, -0.44, 0.017), mat=mats["blush_soft"], bevel=0.014, segments=3))
+    rug_text = create_3d_text(
+        "COZY!",
+        (0.46, -0.84, 0.037),
+        (0.0, 0.0, math.radians(45)),
+        size=0.145,
+        depth=0.006,
+        mat=mats["cream"],
+        bevel=0.0025,
+        spacing=1.18,
+    )
+    room_parts.append(rug_text)
 
-    # Pastel Pink Drawer Unit beside desk (front-left)
-    static_parts.append(create_box("Drawer_Body", (0.56, 0.54, 0.68), (-1.32, -0.78, 0.34), mat=mats["blush"], bevel=0.032))
+    # Structural Signpost Pole & Arm (mounted to left cutaway wall)
+    post_x, post_y = -1.88, -2.32
+    room_parts.append(create_box("SignPost_Arm", (0.13, 0.98, 0.145), (post_x, -2.28, 2.28), mat=mats["oak_trim"], bevel=0.03))
+    room_parts.append(create_box("SignPost_Pole", (0.13, 0.13, 1.88), (post_x, post_y, 1.48), mat=mats["oak_trim"], bevel=0.028))
+
+    # =========================================================================
+    # ATLAS 2 — RICH STORYTELLING FURNITURE, CLUTTER & INTERACTIVE PROPS
+    # =========================================================================
+
+    # 4. Chunky Creator Desk + Monitor Riser + Cute Monitor + Mechanical Keyboard
+    desk_cx, desk_cy = -1.24, 0.44
+    # Thicker, plumper oak desktop (like Sooah's desk!)
+    prop_parts.append(create_box("Desk_Top", (0.86, 1.76, 0.105), (desk_cx, desk_cy, 0.695), mat=mats["oak_desk"], bevel=0.03, segments=4))
+    for lx, ly in [(-1.58, -0.34), (-0.90, -0.34), (-1.58, 1.22), (-0.90, 1.22)]:
+        prop_parts.append(create_cylinder(f"DeskLeg_{lx}_{ly}", 0.04, 0.65, (lx, ly, 0.325), mat=mats["oak_trim"], vertices=18, bevel=0.01))
+
+    # Monitor Stand Shelf (riser) + Cute Pastel Monitor with Character Art!
+    prop_parts.append(create_box("Monitor_Riser", (0.24, 0.86, 0.045), (-1.45, 0.42, 0.77), mat=mats["oak_trim"], bevel=0.012))
+    prop_parts.append(create_box("Monitor_RiserLegL", (0.20, 0.04, 0.06), (-1.45, 0.04, 0.75), mat=mats["oak_trim"], bevel=0.008))
+    prop_parts.append(create_box("Monitor_RiserLegR", (0.20, 0.04, 0.06), (-1.45, 0.80, 0.75), mat=mats["oak_trim"], bevel=0.008))
+
+    prop_parts.append(create_box("Monitor_StandBase", (0.16, 0.24, 0.028), (-1.47, 0.42, 0.805), mat=mats["cream"], bevel=0.01))
+    prop_parts.append(create_box("Monitor_Neck", (0.055, 0.075, 0.16), (-1.49, 0.42, 0.89), mat=mats["cream"], bevel=0.01))
+    prop_parts.append(create_box("Monitor_Frame", (0.085, 0.74, 0.48), (-1.45, 0.42, 1.14), mat=mats["lilac"], bevel=0.032, segments=4))
+    prop_parts.append(create_box("Monitor_Screen", (0.03, 0.64, 0.39), (-1.402, 0.42, 1.14), mat=mats["screen"], bevel=0.008))
+    # Adorable relief Cozy mascot & UI accents on the monitor screen!
+    prop_parts.append(create_sphere("Screen_MascotHead", 0.085, (0.22, 1.0, 0.95), (-1.384, 0.42, 1.15), mat=mats["blush"], segments=18, rings=12))
+    prop_parts.append(create_sphere("Screen_MascotEarL", 0.032, (0.22, 1.0, 1.0), (-1.384, 0.36, 1.22), mat=mats["blush"], segments=12, rings=8))
+    prop_parts.append(create_sphere("Screen_MascotEarR", 0.032, (0.22, 1.0, 1.0), (-1.384, 0.48, 1.22), mat=mats["blush"], segments=12, rings=8))
+    prop_parts.append(create_sphere("Screen_EyeL", 0.012, (0.3, 1.0, 1.0), (-1.366, 0.39, 1.155), mat=mats["slate"], segments=10, rings=8))
+    prop_parts.append(create_sphere("Screen_EyeR", 0.012, (0.3, 1.0, 1.0), (-1.366, 0.45, 1.155), mat=mats["slate"], segments=10, rings=8))
+    prop_parts.append(create_sphere("Screen_CheekL", 0.016, (0.25, 1.1, 0.8), (-1.368, 0.365, 1.135), mat=mats["coral"], segments=10, rings=8))
+    prop_parts.append(create_sphere("Screen_CheekR", 0.016, (0.25, 1.1, 0.8), (-1.368, 0.475, 1.135), mat=mats["coral"], segments=10, rings=8))
+    prop_parts.append(create_box("Screen_TopBar", (0.012, 0.56, 0.035), (-1.386, 0.42, 1.30), mat=mats["lilac"], bevel=0.004))
+    prop_parts.append(create_box("Screen_Pill1", (0.012, 0.14, 0.045), (-1.386, 0.22, 1.02), mat=mats["mint"], bevel=0.005))
+    prop_parts.append(create_box("Screen_Pill2", (0.012, 0.18, 0.045), (-1.386, 0.42, 1.02), mat=mats["butter"], bevel=0.005))
+    prop_parts.append(create_box("Screen_Pill3", (0.012, 0.12, 0.045), (-1.386, 0.60, 1.02), mat=mats["coral"], bevel=0.005))
+
+    # Mini Collectible Figurines sitting on Monitor Riser (like Sooah's cute shelf mascots!)
+    prop_parts.append(create_sphere("MiniFig_1", 0.042, (1.0, 1.0, 1.15), (-1.38, 0.14, 0.835), mat=mats["cream"], segments=14, rings=10))
+    prop_parts.append(create_sphere("MiniFig_1EarL", 0.016, (1.0, 1.0, 1.3), (-1.38, 0.115, 0.88), mat=mats["oak_dark"], segments=10, rings=8))
+    prop_parts.append(create_sphere("MiniFig_1EarR", 0.016, (1.0, 1.0, 1.3), (-1.38, 0.165, 0.88), mat=mats["oak_dark"], segments=10, rings=8))
+    prop_parts.append(create_sphere("MiniFig_2", 0.040, (1.0, 1.0, 1.05), (-1.38, 0.68, 0.832), mat=mats["butter"], segments=14, rings=10))
+    prop_parts.append(create_sphere("MiniFig_3", 0.036, (1.05, 1.0, 0.95), (-1.38, 0.77, 0.828), mat=mats["blush"], segments=14, rings=10))
+
+    # Sticky Notes on Left Wall around Monitor!
+    sticky_specs = [
+        ((-1.69, 0.02, 1.34), 0.09, "butter", 0.08),
+        ((-1.69, 0.05, 1.22), 0.085, "mint", -0.06),
+        ((-1.69, 0.86, 1.38), 0.09, "blush", -0.10),
+        ((-1.69, 0.92, 1.25), 0.08, "sky", 0.05),
+    ]
+    for idx, (pos, sz, m_key, rx) in enumerate(sticky_specs):
+        prop_parts.append(create_box(f"StickyNote_{idx}", (0.012, sz, sz), pos, (rx, 0, 0), mat=mats[m_key], bevel=0.003))
+
+    # Detailed Mechanical Keyboard (lilac frame + 3 rows of cute individual keycaps!) + Desk Mat + Mouse
+    prop_parts.append(create_box("DeskMat", (0.36, 0.78, 0.014), (-1.04, 0.44, 0.752), mat=mats["lilac"], bevel=0.006))
+    prop_parts.append(create_box("Keyboard_Base", (0.165, 0.44, 0.028), (-1.08, 0.46, 0.768), (0, 0.06, 0), mat=mats["lilac_deep"], bevel=0.01))
+    for row_i, row_x in enumerate([-1.125, -1.08, -1.035]):
+        for col_j in range(9):
+            ky = 0.285 + col_j * 0.043
+            k_mat = mats["blush"] if (col_j == 0 or col_j == 8) else (mats["butter"] if (row_i == 2 and col_j == 4) else mats["cream"])
+            prop_parts.append(create_box(f"Key_{row_i}_{col_j}", (0.032, 0.033, 0.016), (row_x, ky, 0.788), (0, 0.06, 0), mat=k_mat, bevel=0.004))
+    prop_parts.append(create_sphere("Mouse", 0.048, (1.25, 0.85, 0.56), (-1.04, 0.14, 0.774), mat=mats["blush"], segments=16, rings=10))
+
+    # Wooden Headphone Stand + Cute Sky-Blue Over-Ear Headphones (left side of desk!)
+    hp_x, hp_y = -1.26, -0.04
+    prop_parts.append(create_cylinder("HP_Base", 0.068, 0.022, (hp_x, hp_y, 0.758), mat=mats["oak_trim"], vertices=20, bevel=0.007))
+    prop_parts.append(create_cylinder("HP_Stem", 0.014, 0.24, (hp_x, hp_y, 0.88), mat=mats["oak_trim"], vertices=12, bevel=0.003))
+    prop_parts.append(create_torus("HP_Band", 0.085, 0.018, (hp_x, hp_y, 0.94), (math.pi / 2, 0, math.radians(25)), (1.0, 1.0, 1.0), mat=mats["sky"], major_seg=24, minor_seg=10))
+    prop_parts.append(create_sphere("HP_CupL", 0.046, (0.65, 1.0, 1.1), (hp_x - 0.068, hp_y - 0.032, 0.86), (0, 0, math.radians(25)), mat=mats["sky_deep"], segments=14, rings=10))
+    prop_parts.append(create_sphere("HP_CupR", 0.046, (0.65, 1.0, 1.1), (hp_x + 0.068, hp_y + 0.032, 0.86), (0, 0, math.radians(25)), mat=mats["sky_deep"], segments=14, rings=10))
+
+    # Cute Ceramic Vase with 3 Daisy Flowers beside Headphone Stand
+    vx, vy = -1.48, -0.10
+    prop_parts.append(create_cylinder("Vase_Body", 0.046, 0.12, (vx, vy, 0.808), mat=mats["kraft"], vertices=18, bevel=0.016))
+    for f_idx, (fx, fy, fz, fcol) in enumerate([
+        (vx - 0.02, vy - 0.02, 0.94, "cream"),
+        (vx + 0.025, vy + 0.015, 0.97, "butter"),
+        (vx - 0.005, vy + 0.03, 0.92, "blush"),
+    ]):
+        prop_parts.append(create_tube_curve(f"Stem_{f_idx}", [(vx, vy, 0.85), (fx, fy, fz)], 0.006, mats["leaf"]))
+        prop_parts.append(create_sphere(f"FlowerCenter_{f_idx}", 0.016, (1, 1, 0.7), (fx, fy, fz), mat=mats["gold_accent"], segments=10, rings=8))
+        for p_i in range(5):
+            ang = p_i * (2 * math.pi / 5)
+            prop_parts.append(create_sphere(f"Petal_{f_idx}_{p_i}", 0.016, (1.1, 0.8, 0.5),
+                                            (fx + math.cos(ang) * 0.02, fy + math.sin(ang) * 0.02, fz), mat=mats[fcol], segments=8, rings=6))
+
+    # Mini Lilac PC Case with Glowing Window & Fan Rings (back corner of desk)
+    prop_parts.append(create_box("PC_Tower", (0.40, 0.25, 0.44), (-1.34, 1.12, 0.965), mat=mats["lilac_deep"], bevel=0.028, segments=4))
+    prop_parts.append(create_box("PC_Window", (0.30, 0.02, 0.32), (-1.34, 0.99, 0.965), mat=mats["screen"], bevel=0.008))
+    prop_parts.append(create_torus("PC_Fan1", 0.055, 0.01, (-1.26, 0.978, 1.03), (math.pi / 2, 0, 0), mat=mats["blush"], major_seg=18, minor_seg=8))
+    prop_parts.append(create_torus("PC_Fan2", 0.055, 0.01, (-1.26, 0.978, 0.89), (math.pi / 2, 0, 0), mat=mats["mint"], major_seg=18, minor_seg=8))
+
+    # 5. UNDER-DESK COZY STORYTELLING NOOK (Boxes, Mini Floor Lamp, Slippers, Wall Outlet + Cord!)
+    # 3 Stacked Kraft Storage Boxes with Overhanging Lids under left side of desk
+    box_stack = [
+        ((-1.26, -0.18, 0.10), (0.34, 0.28, 0.20), 0.05),
+        ((-1.25, -0.16, 0.28), (0.30, 0.25, 0.16), -0.08),
+        ((-1.27, -0.19, 0.42), (0.26, 0.22, 0.12), 0.12),
+    ]
+    for idx, (pos, sz, rz) in enumerate(box_stack):
+        prop_parts.append(create_box(f"KraftBox_{idx}", sz, pos, (0, 0, rz), mat=mats["kraft"], bevel=0.014))
+        prop_parts.append(create_box(f"KraftLid_{idx}", (sz[0] + 0.025, sz[1] + 0.025, 0.036),
+                                     (pos[0], pos[1], pos[2] + sz[2] * 0.5), (0, 0, rz), mat=mats["kraft_lid"], bevel=0.01))
+
+    # Cute Sky-Blue Mini Floor Lamp tucked in back-left corner under desk!
+    fl_x, fl_y = -1.36, 1.02
+    prop_parts.append(create_cylinder("FloorLamp_Base", 0.095, 0.04, (fl_x, fl_y, 0.02), mat=mats["oak_trim"], vertices=20, bevel=0.012))
+    prop_parts.append(create_cylinder("FloorLamp_Stem", 0.022, 0.22, (fl_x, fl_y, 0.14), mat=mats["cream"], vertices=14, bevel=0.005))
+    prop_parts.append(create_cylinder("FloorLamp_Shade", 0.145, 0.22, (fl_x, fl_y, 0.30), mat=mats["sky_deep"], vertices=24, bevel=0.022))
+    prop_parts.append(create_sphere("FloorLamp_Bulb", 0.06, (1, 1, 0.8), (fl_x, fl_y, 0.22), mat=mats["lamp_glow"], segments=12, rings=8))
+
+    # Tiny Cozy Pastel Slippers resting near chair base
+    for s_idx, (sx, sy, srot) in enumerate([(-0.98, 0.12, 0.25), (-1.02, 0.24, -0.12)]):
+        prop_parts.append(create_sphere(f"SlipperSole_{s_idx}", 0.075, (1.45, 0.72, 0.30), (sx, sy, 0.022), (0, 0, srot), mat=mats["sky"], segments=14, rings=10))
+        prop_parts.append(create_sphere(f"SlipperTop_{s_idx}", 0.062, (1.05, 0.70, 0.55), (sx - 0.02, sy, 0.045), (0, 0, srot), mat=mats["sky_deep"], segments=14, rings=10))
+
+    # Wall Power Outlets + Draped Power Cords (lived-in detail from Sooah's close-up!)
+    # Outlet 1 (left wall under desk)
+    prop_parts.append(create_box("Outlet_Left", (0.025, 0.14, 0.095), (-1.69, 0.36, 0.26), mat=mats["cream"], bevel=0.008))
+    prop_parts.append(create_box("Plug_Left", (0.045, 0.036, 0.036), (-1.66, 0.34, 0.26), mat=mats["cord"], bevel=0.006))
+    prop_parts.append(create_tube_curve(
+        "PowerCord_Left",
+        [(-1.65, 0.34, 0.26), (-1.52, 0.52, 0.18), (-1.45, 0.85, 0.42), (-1.40, 1.05, 0.78)],
+        0.011,
+        mats["cord"],
+    ))
+    # Outlet 2 (right wall near window/pet zone)
+    prop_parts.append(create_box("Outlet_Right", (0.14, 0.025, 0.095), (1.28, 1.69, 0.34), mat=mats["cream"], bevel=0.008))
+    prop_parts.append(create_box("Plug_Right", (0.036, 0.045, 0.036), (1.26, 1.66, 0.34), mat=mats["cord"], bevel=0.006))
+    prop_parts.append(create_tube_curve(
+        "PowerCord_Right",
+        [(1.26, 1.65, 0.34), (1.02, 1.56, 0.22), (0.72, 1.58, 0.32), (0.45, 1.62, 0.62)],
+        0.010,
+        mats["cord"],
+    ))
+
+    # 6. Pastel Pink Drawer Unit + Stacked Books, Pencil Cup & Tiered Basket (Front-Left)
+    prop_parts.append(create_box("Drawer_Body", (0.58, 0.56, 0.68), (-1.32, -0.82, 0.34), mat=mats["blush"], bevel=0.032, segments=4))
     for d_i in range(3):
         dz = 0.14 + d_i * 0.20
-        static_parts.append(create_box(f"DrawerFront_{d_i}", (0.04, 0.44, 0.15), (-1.03, -0.78, dz), mat=mats["cream"], bevel=0.015))
-        static_parts.append(create_box(f"DrawerHandle_{d_i}", (0.03, 0.12, 0.025), (-1.00, -0.78, dz), mat=mats["oak_mid"], bevel=0.008))
+        prop_parts.append(create_box(f"DrawerFace_{d_i}", (0.032, 0.46, 0.165), (-1.025, -0.82, dz), mat=mats["blush_soft"], bevel=0.014))
+        prop_parts.append(create_box(f"DrawerSlot_{d_i}", (0.02, 0.15, 0.024), (-1.005, -0.82, dz + 0.042), mat=mats["slate"], bevel=0.006))
 
-    # Cute Pastel Monitor on Desk (facing +X toward Lila)
-    static_parts.append(create_box("Monitor_StandBase", (0.18, 0.24, 0.03), (-1.44, 0.42, 0.75), mat=mats["cream"], bevel=0.01))
-    static_parts.append(create_box("Monitor_Neck", (0.05, 0.07, 0.18), (-1.46, 0.42, 0.85), mat=mats["cream"], bevel=0.01))
-    static_parts.append(create_box("Monitor_Frame", (0.08, 0.68, 0.44), (-1.43, 0.42, 1.08), mat=mats["lilac"], bevel=0.028))
-    static_parts.append(create_box("Monitor_Screen", (0.03, 0.58, 0.35), (-1.385, 0.42, 1.08), mat=mats["screen"], bevel=0.008))
-    # Mini pastel UI blocks on monitor screen
-    static_parts.append(create_box("Screen_Card1", (0.015, 0.18, 0.18), (-1.368, 0.54, 1.11), mat=mats["coral"], bevel=0.005))
-    static_parts.append(create_box("Screen_Card2", (0.015, 0.16, 0.18), (-1.368, 0.32, 1.11), mat=mats["mint"], bevel=0.005))
-    static_parts.append(create_box("Screen_Bar", (0.015, 0.42, 0.06), (-1.368, 0.42, 0.96), mat=mats["butter"], bevel=0.004))
-
-    # Cute Pastel Keyboard + Mouse Pad + Mouse
-    static_parts.append(create_box("DeskMat", (0.34, 0.72, 0.012), (-1.08, 0.42, 0.742), mat=mats["lilac"], bevel=0.005))
-    static_parts.append(create_box("Keyboard", (0.14, 0.38, 0.026), (-1.12, 0.44, 0.758), mat=mats["cream"], bevel=0.008))
-    static_parts.append(create_sphere("Mouse", 0.045, (1.2, 0.85, 0.55), (-1.08, 0.14, 0.762), mat=mats["blush"], segments=14, rings=10))
-
-    # Mini Lilac PC Case on Back Corner of Desk
-    static_parts.append(create_box("PC_Tower", (0.38, 0.24, 0.42), (-1.34, 1.08, 0.95), mat=mats["lilac_deep"], bevel=0.025))
-    static_parts.append(create_box("PC_Window", (0.28, 0.02, 0.30), (-1.34, 0.955, 0.95), mat=mats["screen"], bevel=0.008))
-
-    # Books stack on Drawer Unit
-    static_parts.append(create_box("Book_Stack1", (0.24, 0.30, 0.06), (-1.35, -0.78, 0.71), (0, 0, 0.12), mat=mats["mint"], bevel=0.012))
-    static_parts.append(create_box("Book_Stack2", (0.22, 0.28, 0.055), (-1.34, -0.77, 0.765), (0, 0, -0.08), mat=mats["coral"], bevel=0.012))
-    static_parts.append(create_box("Book_Stack3", (0.20, 0.25, 0.05), (-1.34, -0.77, 0.815), (0, 0, 0.22), mat=mats["butter"], bevel=0.01))
-
-    # Wall Shelves, Pegboard, Clock & Frames on Left Wall
-    static_parts.append(create_box("Pegboard", (0.04, 0.62, 0.64), (-1.69, -0.62, 1.66), mat=mats["oak_light"], bevel=0.016))
-    static_parts.append(create_box("Shelf_Left1", (0.22, 0.56, 0.045), (-1.60, -0.62, 1.72), mat=mats["oak_mid"], bevel=0.014))
-    static_parts.append(create_box("Shelf_Left2", (0.22, 0.46, 0.045), (-1.60, -0.62, 1.42), mat=mats["oak_mid"], bevel=0.014))
-    # Tiny framed art on pegboard
-    static_parts.append(create_box("Frame_1", (0.035, 0.16, 0.19), (-1.60, -0.74, 1.84), (0, -0.1, 0), mat=mats["cream"], bevel=0.008))
-    static_parts.append(create_box("Frame_1_Art", (0.015, 0.11, 0.14), (-1.58, -0.74, 1.84), (0, -0.1, 0), mat=mats["blush"], bevel=0.003))
-    # Small potted plant on pegboard shelf
-    static_parts.append(create_cylinder("MiniPot", 0.055, 0.09, (-1.58, -0.46, 1.49), mat=mats["coral"], vertices=16, bevel=0.01))
-    static_parts.append(create_sphere("MiniSucc1", 0.055, (1.0, 1.0, 1.3), (-1.58, -0.46, 1.58), mat=mats["leaf"], segments=12, rings=8))
-
-    # Upper Shelf on Right Wall (left of window)
-    static_parts.append(create_box("Shelf_Right", (0.88, 0.24, 0.05), (-0.75, 1.60, 1.86), mat=mats["oak_mid"], bevel=0.015))
-    # Colorful books on right shelf
-    book_specs = [
-        (-1.05, 0.06, 0.22, "coral"),
-        (-0.98, 0.055, 0.20, "butter"),
-        (-0.91, 0.065, 0.24, "mint"),
-        (-0.84, 0.055, 0.19, "lilac"),
-        (-0.77, 0.06, 0.23, "blush"),
+    # Stacked Pastel Books (with cream page blocks inside covers!)
+    book_stack = [
+        ((-1.36, -0.94, 0.715), (0.24, 0.28, 0.055), 0.10, "sky"),
+        ((-1.35, -0.93, 0.768), (0.22, 0.26, 0.050), -0.08, "blush"),
+        ((-1.36, -0.94, 0.816), (0.20, 0.24, 0.046), 0.18, "mint"),
     ]
-    for b_idx, (bx, bw, bh, bm) in enumerate(book_specs):
-        static_parts.append(create_box(f"ShelfBook_{b_idx}", (bw, 0.17, bh), (bx, 1.58, 1.885 + bh / 2), mat=mats[bm], bevel=0.01))
-    # Small ceramic cup & figurine on right shelf
-    static_parts.append(create_cylinder("ShelfDecorPot", 0.065, 0.13, (-0.48, 1.58, 1.95), mat=mats["butter"], vertices=18, bevel=0.012))
+    for b_i, (bpos, bsz, brot, bmat) in enumerate(book_stack):
+        prop_parts.append(create_box(f"BookCov_{b_i}", bsz, bpos, (0, 0, brot), mat=mats[bmat], bevel=0.01))
+        prop_parts.append(create_box(f"BookPage_{b_i}", (bsz[0] * 0.92, bsz[1] * 0.92, bsz[2] * 0.65),
+                                     (bpos[0] + 0.012, bpos[1], bpos[2]), (0, 0, brot), mat=mats["cream"], bevel=0.004))
 
-    # Cute Round Wall Clock on Left Wall (positioned cleanly below fairy string lights)
-    static_parts.append(create_cylinder("Clock_Rim", 0.14, 0.045, (-1.69, 0.35, 1.86), (0, math.pi / 2, 0), mat=mats["oak_warm"], vertices=24, bevel=0.012))
-    static_parts.append(create_cylinder("Clock_Face", 0.11, 0.05, (-1.68, 0.35, 1.86), (0, math.pi / 2, 0), mat=mats["cream"], vertices=24, bevel=0.005))
-
-    # Poster on Right Wall (below right shelf)
-    static_parts.append(create_box("Poster_Frame", (0.48, 0.03, 0.62), (-0.42, 1.69, 1.24), mat=mats["cream"], bevel=0.01))
-    static_parts.append(create_box("Poster_Inner", (0.40, 0.02, 0.54), (-0.42, 1.675, 1.24), mat=mats["lilac"], bevel=0.004))
-
-    # Potted Monstera-like Floor Plant in Back-Right Corner (X = 1.38, Y = 1.32)
-    static_parts.append(create_cylinder("FloorPot", 0.18, 0.28, (1.42, 1.35, 0.14), mat=mats["coral"], vertices=20, bevel=0.025))
-    for l_i, (lx, ly, lz, rx, ry, rz) in enumerate([
-        (1.42, 1.35, 0.44, 0.2, 0.2, 0.0),
-        (1.30, 1.25, 0.40, 0.45, -0.25, 1.2),
-        (1.52, 1.24, 0.38, 0.4, 0.35, -0.8),
-        (1.38, 1.46, 0.46, -0.35, 0.1, 2.3),
-        (1.50, 1.42, 0.42, -0.25, 0.4, -2.0),
+    # Wooden Pencil Cup with Colorful Pencils on Top of Books
+    pcx, pcy = -1.36, -0.94
+    prop_parts.append(create_box("PencilHolder", (0.09, 0.09, 0.115), (pcx, pcy, 0.895), (0, 0, 0.15), mat=mats["oak_desk"], bevel=0.012))
+    for p_i, (dx, dy, tilt, pm) in enumerate([
+        (-0.02, -0.015, 0.14, "coral"),
+        (0.02, -0.01, -0.10, "butter"),
+        (-0.01, 0.02, 0.08, "sky"),
+        (0.018, 0.018, -0.16, "mint"),
     ]):
-        static_parts.append(create_sphere(f"PlantLeaf_{l_i}", 0.14, (1.1, 0.75, 0.28), (lx, ly, lz), (rx, ry, rz),
-                                          mat=mats["leaf" if l_i % 2 == 0 else "leaf_dark"], segments=14, rings=10))
+        prop_parts.append(create_cylinder(f"Pencil_{p_i}", 0.009, 0.15, (pcx + dx, pcy + dy, 0.955), (tilt, tilt * 0.6, 0), mat=mats[pm], vertices=10, bevel=0.002))
 
-    # 6. Overhead String Lights along both walls
-    w1, b1 = create_catenary_lights((-1.64, -0.85, 2.28), (-1.64, 1.55, 2.28), 0.22, 6, mats["oak_dark"], mats["string_bulb"])
-    w2, b2 = create_catenary_lights((-1.55, 1.64, 2.28), (0.12, 1.64, 2.28), 0.18, 5, mats["oak_dark"], mats["string_bulb"])
-    static_parts.extend(w1 + w2)
+    # Tiered Terracotta Clay Basket beside Books on Drawer Unit
+    bx, by = -1.26, -0.66
+    prop_parts.append(create_cylinder("Basket_Bot", 0.105, 0.09, (bx, by, 0.725), mat=mats["terracotta"], vertices=22, bevel=0.018))
+    prop_parts.append(create_cylinder("Basket_Top", 0.098, 0.085, (bx, by, 0.805), mat=mats["coral"], vertices=22, bevel=0.018))
+    prop_parts.append(create_sphere("Basket_Plush", 0.072, (1.1, 1.0, 0.65), (bx, by, 0.855), mat=mats["blush"], segments=14, rings=10))
+
+    # 7. Perforated Pegboard + Trailing Hanging Vine Plant + Wall Clock (Left Wall)
+    prop_parts.append(create_box("Pegboard_Panel", (0.045, 0.68, 0.68), (-1.685, -0.68, 1.66), mat=mats["oak_desk"], bevel=0.022, segments=4))
+    # Visible dark pegboard grid dots for authentic tactile craft!
+    for r_i in range(4):
+        for c_i in range(4):
+            prop_parts.append(
+                create_cylinder(
+                    f"PegHole_{r_i}_{c_i}",
+                    0.016,
+                    0.015,
+                    (-1.660, -0.90 + c_i * 0.145, 1.44 + r_i * 0.145),
+                    (0, math.pi / 2, 0),
+                    mat=mats["oak_dark"],
+                    vertices=12,
+                    bevel=0.002,
+                )
+            )
+    prop_parts.append(create_box("PegShelf_Top", (0.20, 0.44, 0.045), (-1.59, -0.56, 1.82), mat=mats["oak_trim"], bevel=0.014))
+    prop_parts.append(create_box("PegShelf_Bot", (0.20, 0.42, 0.045), (-1.59, -0.58, 1.44), mat=mats["oak_trim"], bevel=0.014))
+    # Framed mini art + tiny cactus on pegboard shelves
+    prop_parts.append(create_box("PegFrame", (0.032, 0.15, 0.18), (-1.58, -0.66, 1.93), (0, -0.08, 0), mat=mats["cream"], bevel=0.008))
+    prop_parts.append(create_box("PegFrameArt", (0.015, 0.10, 0.13), (-1.564, -0.66, 1.93), (0, -0.08, 0), mat=mats["blush"], bevel=0.003))
+    prop_parts.append(create_cylinder("MiniCactusPot", 0.052, 0.085, (-1.58, -0.45, 1.505), mat=mats["coral"], vertices=16, bevel=0.012))
+    prop_parts.append(create_sphere("MiniCactus", 0.052, (1.0, 1.0, 1.35), (-1.58, -0.45, 1.59), mat=mats["leaf"], segments=14, rings=10))
+
+    # Hanging Potted Trailing Vine Plant on left edge of Pegboard (iconic Sooah touch!)
+    hpx, hpy, hpz = -1.56, -0.96, 1.62
+    prop_parts.append(create_cylinder("HangPot", 0.068, 0.11, (hpx, hpy, hpz), mat=mats["kraft"], vertices=18, bevel=0.016))
+    prop_parts.append(create_tube_curve("HangCord", [(hpx, hpy - 0.05, hpz + 0.04), (hpx - 0.04, hpy, hpz + 0.22), (hpx, hpy + 0.05, hpz + 0.04)], 0.007, mats["oak_dark"]))
+    for v_i, (vy_off, vz_len) in enumerate([(-0.04, 0.34), (0.0, 0.42), (0.045, 0.28)]):
+        vine_pts = [
+            (hpx + 0.03, hpy + vy_off, hpz + 0.05),
+            (hpx + 0.06, hpy + vy_off * 1.2, hpz - vz_len * 0.4),
+            (hpx + 0.04, hpy + vy_off * 0.8, hpz - vz_len),
+        ]
+        prop_parts.append(create_tube_curve(f"VineStem_{v_i}", vine_pts, 0.005, mats["leaf_dark"]))
+        for lf in range(5):
+            t = lf / 4.0
+            lx = hpx + 0.05 + (0.015 if lf % 2 == 0 else -0.015)
+            ly = hpy + vy_off + (0.028 if lf % 2 == 0 else -0.028)
+            lz = hpz + 0.03 - t * vz_len
+            prop_parts.append(create_sphere(f"VineLeaf_{v_i}_{lf}", 0.026, (0.7, 1.2, 0.45), (lx, ly, lz), (0.3, 0.2, lf), mat=mats["leaf" if lf % 2 == 0 else "leaf_dark"], segments=10, rings=8))
+
+    # Cute Round Wall Clock with Clock Hands (cleanly below fairy string lights)
+    prop_parts.append(create_cylinder("Clock_Rim", 0.145, 0.05, (-1.69, 0.32, 1.84), (0, math.pi / 2, 0), mat=mats["oak_trim"], vertices=28, bevel=0.014))
+    prop_parts.append(create_cylinder("Clock_Face", 0.115, 0.054, (-1.682, 0.32, 1.84), (0, math.pi / 2, 0), mat=mats["cream"], vertices=28, bevel=0.006))
+    prop_parts.append(create_box("Clock_Hand1", (0.015, 0.014, 0.065), (-1.652, 0.32, 1.865), mat=mats["oak_dark"], bevel=0.003))
+    prop_parts.append(create_box("Clock_Hand2", (0.015, 0.055, 0.014), (-1.652, 0.345, 1.84), mat=mats["coral"], bevel=0.003))
+
+    # 8. Right Wall Shelves, Books, Poster & 3D Wooden "RUSHDAY DEV!" Windowsill Letters
+    prop_parts.append(create_box("Shelf_Right", (0.94, 0.26, 0.055), (-0.72, 1.59, 1.86), mat=mats["oak_trim"], bevel=0.016))
+    # Books + Boba Cup + Mini Blocks on Right Shelf
+    for b_idx, (bx, bw, bh, bm) in enumerate([
+        (-1.06, 0.062, 0.23, "coral"),
+        (-0.99, 0.058, 0.20, "butter"),
+        (-0.92, 0.066, 0.25, "mint"),
+        (-0.85, 0.058, 0.19, "lilac"),
+        (-0.78, 0.062, 0.24, "blush"),
+    ]):
+        prop_parts.append(create_box(f"RBook_{b_idx}", (bw, 0.17, bh), (bx, 1.57, 1.888 + bh / 2), mat=mats[bm], bevel=0.012))
+    # Cute Boba Tea Cup on Right Shelf
+    prop_parts.append(create_cylinder("Boba_Cup", 0.055, 0.135, (-0.54, 1.57, 1.955), mat=mats["butter"], vertices=18, bevel=0.014))
+    prop_parts.append(create_cylinder("Boba_Lid", 0.060, 0.022, (-0.54, 1.57, 2.025), mat=mats["cream"], vertices=18, bevel=0.006))
+    prop_parts.append(create_cylinder("Boba_Straw", 0.009, 0.08, (-0.54, 1.57, 2.065), (0.12, 0, 0), mat=mats["coral"], vertices=10, bevel=0.002))
+    # 3 Mini Wood Cubes ("3 D ♥")
+    for k_i, kx in enumerate([-0.38, -0.29]):
+        prop_parts.append(create_box(f"ShelfCube_{k_i}", (0.075, 0.075, 0.075), (kx, 1.57, 1.925), mat=mats["oak_desk"], bevel=0.012))
+
+    # Framed Illustrated Poster on Right Wall (with stylized pastel character silhouette!)
+    prop_parts.append(create_box("Poster_Frame", (0.50, 0.032, 0.66), (-0.42, 1.69, 1.24), mat=mats["cream"], bevel=0.012))
+    prop_parts.append(create_box("Poster_Bg", (0.42, 0.022, 0.58), (-0.42, 1.675, 1.24), mat=mats["lilac"], bevel=0.005))
+    prop_parts.append(create_sphere("Poster_Sun", 0.09, (1.0, 0.2, 1.0), (-0.42, 1.662, 1.38), mat=mats["butter"], segments=16, rings=10))
+    prop_parts.append(create_sphere("Poster_Hill1", 0.16, (1.2, 0.2, 0.8), (-0.49, 1.662, 1.09), mat=mats["mint"], segments=16, rings=10))
+    prop_parts.append(create_sphere("Poster_Hill2", 0.15, (1.1, 0.2, 0.7), (-0.34, 1.660, 1.07), mat=mats["blush"], segments=16, rings=10))
+
+    # 3D Carved Wooden Standing Letters "RUSHDAY DEV!" on the Windowsill (User's Identity!)
+    # Window sill top is at Z = 0.988, Y = 1.64, X centered at 0.80, facing -Y into the room
+    sill_letters = create_3d_text(
+        "RUSHDAY DEV!",
+        (0.80, 1.63, 1.055),
+        (math.pi / 2, 0.0, 0.0),
+        size=0.115,
+        depth=0.022,
+        mat=mats["oak_dark"],
+        bevel=0.004,
+        spacing=1.06,
+    )
+    prop_parts.append(sill_letters)
+
+    # Cozy Mini Wooden Stool + Glass/Pastel Terrarium Bowl near front-left edge (echoing Sooah's stool!)
+    stx, sty = -0.78, -1.24
+    prop_parts.append(create_cylinder("MiniStool_Top", 0.22, 0.065, (stx, sty, 0.26), mat=mats["oak_desk"], vertices=24, bevel=0.024))
+    for l_i in range(4):
+        ang = l_i * (math.pi / 2) + math.pi / 4
+        prop_parts.append(
+            create_cylinder(
+                f"MiniStool_Leg_{l_i}",
+                0.032,
+                0.24,
+                (stx + math.cos(ang) * 0.13, sty + math.sin(ang) * 0.13, 0.12),
+                (math.sin(ang) * 0.14, -math.cos(ang) * 0.14, 0),
+                mat=mats["oak_trim"],
+                vertices=14,
+                bevel=0.01,
+            )
+        )
+    # Adorable Pastel Aqua Terrarium Bowl with Mini Clay Fish on Stool!
+    prop_parts.append(create_sphere("Bowl_Water", 0.165, (1.0, 1.0, 0.85), (stx, sty, 0.42), mat=mats["sky"], segments=22, rings=14))
+    prop_parts.append(create_torus("Bowl_Rim", 0.115, 0.016, (stx, sty, 0.535), mat=mats["cream"], major_seg=22, minor_seg=10))
+    prop_parts.append(create_sphere("MiniFish_Body", 0.055, (1.25, 0.8, 0.9), (stx, sty, 0.43), (0, 0, 0.4), mat=mats["coral"], segments=14, rings=10))
+    prop_parts.append(create_sphere("MiniFish_Tail", 0.032, (0.9, 0.4, 1.1), (stx - 0.065, sty - 0.025, 0.43), (0, 0, 0.4), mat=mats["butter"], segments=10, rings=8))
+
+    # Potted Lush Floor Plant in Back-Right Corner
+    prop_parts.append(create_cylinder("FloorPot", 0.185, 0.28, (1.42, 1.35, 0.14), mat=mats["coral"], vertices=24, bevel=0.028))
+    prop_parts.append(create_cylinder("FloorPotRim", 0.20, 0.065, (1.42, 1.35, 0.26), mat=mats["terracotta"], vertices=24, bevel=0.02))
+    for l_i, (lx, ly, lz, rx, ry, rz) in enumerate([
+        (1.42, 1.35, 0.47, 0.2, 0.2, 0.0),
+        (1.29, 1.24, 0.42, 0.45, -0.25, 1.2),
+        (1.54, 1.23, 0.40, 0.4, 0.35, -0.8),
+        (1.37, 1.47, 0.49, -0.35, 0.1, 2.3),
+        (1.51, 1.43, 0.44, -0.25, 0.4, -2.0),
+        (1.42, 1.26, 0.56, 0.15, -0.15, 0.5),
+    ]):
+        prop_parts.append(create_sphere(f"PlantLeaf_{l_i}", 0.145, (1.1, 0.78, 0.28), (lx, ly, lz), (rx, ry, rz),
+                                        mat=mats["leaf" if l_i % 2 == 0 else "leaf_dark"], segments=16, rings=10))
+
+    # Overhead Draped Fairy String Lights
+    w1, b1 = create_catenary_lights((-1.64, -0.88, 2.30), (-1.64, 1.56, 2.30), 0.22, 6, mats["oak_dark"], mats["string_bulb"])
+    w2, b2 = create_catenary_lights((-1.56, 1.64, 2.30), (0.14, 1.64, 2.30), 0.18, 5, mats["oak_dark"], mats["string_bulb"])
+    prop_parts.extend(w1 + w2)
     string_lights = join_objects(b1 + b2, "Prop_StringLights")
 
-    # 7. Woven Pastel Front Rug (wide open clearance for Raka & Live Lab!)
-    static_parts.append(create_box("FrontRug_Main", (1.62, 1.26, 0.028), (0.42, -0.42, 0.014), mat=mats["lilac"], bevel=0.014, segments=3))
-    static_parts.append(create_box("FrontRug_Inner", (1.36, 1.00, 0.032), (0.42, -0.42, 0.015), mat=mats["cream"], bevel=0.012, segments=2))
+    # =========================================================================
+    # SEPARATE INTERACTIVE / ALIGNED OBJECTS (Baked in Atlas 2!)
+    # =========================================================================
 
-    # 8. Separate Cozy Desk Chair (Prop_DeskChair — aligned to Lila Sit_Type!)
-    chair_x, chair_y = -0.60, 0.42
+    # 9. Plump Dual-Tone Swivel Chair (Prop_DeskChair — Sooah-style white + blush cushion!)
+    chair_x, chair_y = -0.58, 0.44
     chair_parts = [
-        # Cushion seat top at Z = 0.43
-        create_box("Chair_Seat", (0.46, 0.46, 0.11), (chair_x, chair_y, 0.375), mat=mats["blush"], bevel=0.045, segments=4),
-        # Soft curved backrest (at +X behind Lila since Lila faces -X desk)
-        create_box("Chair_Back", (0.10, 0.44, 0.44), (chair_x + 0.21, chair_y, 0.65), (0, 0.08, 0), mat=mats["blush"], bevel=0.04, segments=4),
-        create_box("Chair_Stem", (0.07, 0.07, 0.24), (chair_x, chair_y, 0.20), mat=mats["cream"], bevel=0.015),
-        create_cylinder("Chair_BaseHub", 0.06, 0.08, (chair_x, chair_y, 0.09), mat=mats["cream"], vertices=16, bevel=0.01),
+        # Chunky white seat base + plush blush top cushion (seat top at Z = 0.44)
+        create_box("Chair_Pan", (0.48, 0.48, 0.085), (chair_x, chair_y, 0.355), mat=mats["cream"], bevel=0.038, segments=4),
+        create_box("Chair_Cushion", (0.45, 0.45, 0.085), (chair_x, chair_y, 0.415), mat=mats["blush"], bevel=0.038, segments=4),
+        # Soft sculpted backrest cushion + curved white rear spine
+        create_box("Chair_BackCushion", (0.11, 0.44, 0.46), (chair_x + 0.21, chair_y, 0.69), (0, 0.07, 0), mat=mats["blush"], bevel=0.048, segments=4),
+        create_box("Chair_BackSpine", (0.075, 0.12, 0.36), (chair_x + 0.255, chair_y, 0.56), (0, 0.07, 0), mat=mats["cream"], bevel=0.025, segments=3),
+        create_cylinder("Chair_Post", 0.042, 0.22, (chair_x, chair_y, 0.21), mat=mats["cream"], vertices=18, bevel=0.01),
+        create_cylinder("Chair_Hub", 0.068, 0.08, (chair_x, chair_y, 0.10), mat=mats["cream"], vertices=18, bevel=0.014),
     ]
     for a_i in range(5):
         ang = a_i * (2.0 * math.pi / 5.0)
         lx = chair_x + math.cos(ang) * 0.15
         ly = chair_y + math.sin(ang) * 0.15
-        chair_parts.append(create_box(f"Chair_Leg_{a_i}", (0.26, 0.045, 0.04), (lx, ly, 0.065), (0, 0, ang), mat=mats["cream"], bevel=0.012))
-        chair_parts.append(create_sphere(f"Chair_Wheel_{a_i}", 0.028, (1, 1, 1), (chair_x + math.cos(ang) * 0.25, chair_y + math.sin(ang) * 0.25, 0.028), mat=mats["slate"], segments=10, rings=8))
+        chair_parts.append(create_box(f"Chair_Leg_{a_i}", (0.27, 0.052, 0.046), (lx, ly, 0.072), (0, 0, ang), mat=mats["cream"], bevel=0.016))
+        chair_parts.append(create_cylinder(f"Chair_Wheel_{a_i}", 0.032, 0.036,
+                                           (chair_x + math.cos(ang) * 0.26, chair_y + math.sin(ang) * 0.26, 0.032),
+                                           (math.pi / 2, 0, ang), mat=mats["slate"], vertices=14, bevel=0.008))
     prop_chair = join_objects(chair_parts, "Prop_DeskChair", pivot=(chair_x, chair_y, 0.0))
 
-    # 9. Interactive Cozy Mushroom Desk Lamp (Prop_DeskLamp)
-    lamp_x, lamp_y = -1.44, -0.22
+    # 10. Interactive Cozy Mushroom Desk Lamp (Prop_DeskLamp)
+    lamp_x, lamp_y = -1.46, -0.28
     lamp_parts = [
-        create_cylinder("Lamp_Base", 0.085, 0.18, (lamp_x, lamp_y, 0.825), mat=mats["cream"], vertices=20, bevel=0.025),
-        create_sphere("Lamp_Shade", 0.16, (1.0, 1.0, 0.65), (lamp_x, lamp_y, 0.96), mat=mats["butter"], segments=22, rings=14),
-        create_sphere("Lamp_Bulb", 0.075, (1.0, 1.0, 0.75), (lamp_x, lamp_y, 0.91), mat=mats["lamp_glow"], segments=14, rings=10),
+        create_cylinder("Lamp_Base", 0.088, 0.19, (lamp_x, lamp_y, 0.84), mat=mats["cream"], vertices=22, bevel=0.028),
+        create_sphere("Lamp_Shade", 0.165, (1.0, 1.0, 0.66), (lamp_x, lamp_y, 0.98), mat=mats["butter"], segments=24, rings=16),
+        create_sphere("Lamp_Bulb", 0.078, (1.0, 1.0, 0.78), (lamp_x, lamp_y, 0.925), mat=mats["lamp_glow"], segments=16, rings=10),
     ]
-    prop_lamp = join_objects(lamp_parts, "Prop_DeskLamp", pivot=(lamp_x, lamp_y, 0.735))
+    prop_lamp = join_objects(lamp_parts, "Prop_DeskLamp", pivot=(lamp_x, lamp_y, 0.745))
 
-    # 10. Interactive Ceramic Coffee Mug (Prop_CoffeeMug)
+    # 11. Interactive Ceramic Coffee Mug (Prop_CoffeeMug)
     mug_x, mug_y = -1.04, -0.14
     mug_parts = [
-        create_cylinder("Mug_Body", 0.055, 0.11, (mug_x, mug_y, 0.79), mat=mats["coral"], vertices=20, bevel=0.012),
-        create_cylinder("Mug_Coffee", 0.045, 0.015, (mug_x, mug_y, 0.84), mat=mats["oak_dark"], vertices=16, bevel=0.003),
-        create_box("Mug_Handle", (0.04, 0.02, 0.065), (mug_x + 0.058, mug_y, 0.79), mat=mats["coral"], bevel=0.008),
+        create_cylinder("Mug_Body", 0.056, 0.115, (mug_x, mug_y, 0.805), mat=mats["sky"], vertices=22, bevel=0.014),
+        create_cylinder("Mug_Coffee", 0.046, 0.015, (mug_x, mug_y, 0.855), mat=mats["oak_dark"], vertices=16, bevel=0.003),
+        create_torus("Mug_Handle", 0.032, 0.009, (mug_x + 0.055, mug_y, 0.805), (math.pi / 2, 0, 0), mat=mats["sky"], major_seg=16, minor_seg=8),
     ]
-    prop_coffee = join_objects(mug_parts, "Prop_CoffeeMug", pivot=(mug_x, mug_y, 0.735))
+    prop_coffee = join_objects(mug_parts, "Prop_CoffeeMug", pivot=(mug_x, mug_y, 0.745))
 
-    # 11. Interactive Cozy & Pets Teaser Corner (Prop_PetCorner — front-right)
+    # 12. Preserved Cozy & Pets Reference Corner (Prop_PetCorner — Bed, Sleeping Kitty & Bowl)
     pet_x, pet_y = 0.78, 0.92
     pet_parts = [
-        # Soft round plush pet bed cushion (smooth beveled ring + plush rounded inner pillow)
-        create_cylinder("PetBed_Outer", 0.36, 0.14, (pet_x, pet_y, 0.07), mat=mats["coral"], vertices=28, bevel=0.045),
-        create_sphere("PetBed_Inner", 1.0, (0.27, 0.27, 0.055), (pet_x, pet_y, 0.115), mat=mats["cream"], segments=24, rings=14),
-        # Cute sleepy clay kitty curled up inside!
-        create_sphere("Kitty_Body", 0.16, (1.2, 0.95, 0.78), (pet_x - 0.02, pet_y + 0.01, 0.21), (0, 0, 0.4), mat=mats["pet_fur"], segments=20, rings=14),
-        create_sphere("Kitty_Head", 0.13, (1.05, 1.0, 0.95), (pet_x + 0.11, pet_y - 0.06, 0.27), (0, 0, -0.5), mat=mats["pet_fur"], segments=20, rings=14),
-        create_sphere("Kitty_EarL", 0.05, (0.7, 0.6, 1.35), (pet_x + 0.06, pet_y - 0.12, 0.37), (0.2, -0.2, 0), mat=mats["pet_fur"], segments=12, rings=8),
-        create_sphere("Kitty_EarR", 0.05, (0.7, 0.6, 1.35), (pet_x + 0.17, pet_y - 0.02, 0.37), (-0.15, 0.25, 0), mat=mats["pet_fur"], segments=12, rings=8),
-        create_sphere("Kitty_Nose", 0.02, (1.1, 0.8, 0.8), (pet_x + 0.19, pet_y - 0.13, 0.26), mat=mats["pet_nose"], segments=10, rings=8),
-        create_sphere("Kitty_Tail", 0.045, (2.2, 0.7, 0.7), (pet_x - 0.14, pet_y - 0.08, 0.19), (0, 0, 0.8), mat=mats["pet_fur"], segments=12, rings=8),
-        # Cute mini food bowl beside bed
-        create_cylinder("PetBowl", 0.10, 0.065, (pet_x + 0.44, pet_y - 0.18, 0.032), mat=mats["mint"], vertices=20, bevel=0.015),
+        create_cylinder("PetBed_Outer", 0.36, 0.14, (pet_x, pet_y, 0.07), mat=mats["coral"], vertices=28, bevel=0.048),
+        create_sphere("PetBed_Inner", 1.0, (0.27, 0.27, 0.058), (pet_x, pet_y, 0.115), mat=mats["cream"], segments=24, rings=14),
+        create_sphere("Kitty_Body", 0.16, (1.2, 0.95, 0.78), (pet_x - 0.02, pet_y + 0.01, 0.215), (0, 0, 0.4), mat=mats["pet_fur"], segments=22, rings=14),
+        create_sphere("Kitty_Head", 0.13, (1.05, 1.0, 0.95), (pet_x + 0.11, pet_y - 0.06, 0.275), (0, 0, -0.5), mat=mats["pet_fur"], segments=22, rings=14),
+        create_sphere("Kitty_EarL", 0.05, (0.7, 0.6, 1.35), (pet_x + 0.06, pet_y - 0.12, 0.375), (0.2, -0.2, 0), mat=mats["pet_fur"], segments=12, rings=8),
+        create_sphere("Kitty_EarR", 0.05, (0.7, 0.6, 1.35), (pet_x + 0.17, pet_y - 0.02, 0.375), (-0.15, 0.25, 0), mat=mats["pet_fur"], segments=12, rings=8),
+        create_sphere("Kitty_Nose", 0.02, (1.1, 0.8, 0.8), (pet_x + 0.19, pet_y - 0.13, 0.265), mat=mats["pet_nose"], segments=10, rings=8),
+        create_sphere("Kitty_Tail", 0.045, (2.2, 0.7, 0.7), (pet_x - 0.14, pet_y - 0.08, 0.195), (0, 0, 0.8), mat=mats["pet_fur"], segments=12, rings=8),
+        create_cylinder("PetBowl", 0.10, 0.065, (pet_x + 0.44, pet_y - 0.18, 0.032), mat=mats["mint"], vertices=22, bevel=0.016),
         create_cylinder("PetFood", 0.075, 0.02, (pet_x + 0.44, pet_y - 0.18, 0.06), mat=mats["oak_dark"], vertices=16, bevel=0.005),
     ]
     prop_pet = join_objects(pet_parts, "Prop_PetCorner", pivot=(pet_x, pet_y, 0.0))
 
-    # 12. Left Exterior 3D Wooden Hanging Signpost (Signature Sooah's Room Navigation!)
-    # Structural post + arm (joined into static room)
-    post_x, post_y = -1.88, -2.30
-    static_parts.append(create_box("SignPost_Arm", (0.12, 0.96, 0.14), (post_x, -2.26, 2.26), mat=mats["oak_warm"], bevel=0.026))
-    static_parts.append(create_box("SignPost_Pole", (0.12, 0.12, 1.85), (post_x, post_y, 1.48), mat=mats["oak_warm"], bevel=0.024))
-
-    # 4 Separate Clickable Wooden Planks facing camera (+X, slightly angled toward camera at +X, -Y)
-    # Camera is at (+X, -Y); plank faces (+X, -Y) cleanly when rotated slightly around Z by -0.25 rad
+    # 13. Left Exterior 3D Wooden Hanging Signpost (4 Separate Clickable Planks with Wood Grain!)
     sign_specs = [
-        ("Sign_Packs",  "PACKS",      1.98,  0.03),
-        ("Sign_Cast",   "CAST & RIG", 1.62, -0.025),
-        ("Sign_Free",   "FREE RAKA",  1.26,  0.02),
-        ("Sign_Studio", "STUDIO",     0.90, -0.03),
+        ("Sign_Packs",  "PACKS",      1.98,  0.028),
+        ("Sign_Cast",   "CAST & RIG", 1.62, -0.024),
+        ("Sign_Free",   "FREE RAKA",  1.26,  0.020),
+        ("Sign_Studio", "STUDIO",     0.90, -0.028),
     ]
     sign_objs = []
+    yaw = math.radians(-34)
+    nx = math.cos(yaw)
+    ny = math.sin(yaw)
     for s_name, s_label, sz, tilt_x in sign_specs:
-        # Plank spans along Y (width 0.78), thin in X (0.075), tall in Z (0.25)
-        # Facing +X (and slightly angled around Z by -0.35 rad so it faces camera at +X,-Y squarely!)
-        yaw = math.radians(-34)
         plank = create_box(
             f"{s_name}_Plank",
-            (0.08, 0.80, 0.25),
+            (0.085, 0.82, 0.255),
             (post_x + 0.04, post_y, sz),
             (tilt_x, 0.0, yaw),
-            mat=mats["oak_mid"],
-            bevel=0.022,
-            segments=3,
+            mat=mats["sign_wood"],
+            bevel=0.026,
+            segments=4,
         )
-        # Raised 3D cream lettering on front face (+X side of plank)
-        nx = math.cos(yaw)
-        ny = math.sin(yaw)
-        tx = post_x + 0.04 + nx * 0.046
-        ty = post_y + ny * 0.046
-        # Text default lies on XY facing +Z. Rotate X by +90 deg -> faces -Y. Rotate Z by +90 deg -> faces +X!
+        tx = post_x + 0.04 + nx * 0.048
+        ty = post_y + ny * 0.048
         text_rot = (math.pi / 2 + tilt_x, 0.0, math.pi / 2 + yaw)
-        font_sz = 0.115 if len(s_label) <= 6 else 0.095
-        txt_mesh = create_sign_text(s_label, (tx, ty, sz), text_rot, font_sz, 0.012, mats["sign_text"])
-        sign_obj = join_objects([plank, txt_mesh], s_name, pivot=(post_x + 0.04, post_y, sz))
-        sign_objs.append(sign_obj)
+        font_sz = 0.118 if len(s_label) <= 6 else 0.096
+        txt_mesh = create_3d_text(s_label, (tx, ty, sz), text_rot, font_sz, 0.013, mats["sign_text"], bevel=0.0045)
+        sign_objs.append(join_objects([plank, txt_mesh], s_name, pivot=(post_x + 0.04, post_y, sz)))
 
-    # Join static room into one clean mesh
-    stage_room = join_objects(static_parts, "Stage_Room", pivot=(0.0, 0.0, 0.0))
+    # Join static groups cleanly into 2 bake groups (Atlas 1 vs Atlas 2!)
+    stage_room = join_objects(room_parts, "Stage_Room", pivot=(0.0, 0.0, 0.0))
+    stage_furniture = join_objects(prop_parts, "Stage_Furniture", pivot=(0.0, 0.0, 0.0))
 
-    # 13. Anchor Empties for Characters (Blender Z-up -> glTF Y-up)
-    def add_empty(name, loc, rot_z=0.0):
+    # 14. Anchor Empties for Lila, Raka & Lab Center
+    def add_empty(name, loc):
         emp = bpy.data.objects.new(name, None)
         emp.empty_display_type = "PLAIN_AXES"
         emp.empty_display_size = 0.25
         emp.location = loc
-        emp.rotation_euler = (0.0, 0.0, rot_z)
         bpy.context.collection.objects.link(emp)
         return emp
 
-    # Lila sits at chair (-0.60, 0.42, 0.0) facing the desk (-X -> in Blender +Y is front? Check character forward!)
-    # Note: glTF characters face +Z in Three.js (= -Y in Blender). We set clean anchors and orient in Three.js too.
-    add_empty("Spot_Lila", (chair_x, chair_y, 0.0), rot_z=0.0)
-    add_empty("Spot_Raka", (0.45, -0.35, 0.028), rot_z=0.0)
-    add_empty("Spot_LabCenter", (0.35, -0.42, 0.028), rot_z=0.0)
+    add_empty("Spot_Lila", (chair_x, chair_y, 0.0))
+    add_empty("Spot_Raka", (0.45, -0.35, 0.032))
+    add_empty("Spot_LabCenter", (0.35, -0.44, 0.032))
 
-    bake_targets = [
-        stage_room,
+    atlas_room = [stage_room]
+    atlas_props = [
+        stage_furniture,
         prop_chair,
         prop_lamp,
         prop_coffee,
         prop_pet,
         *sign_objs,
     ]
-    emissive_targets = [window_glow, string_lights]
-    return bake_targets, emissive_targets, mats
+    return atlas_room, atlas_props, [window_glow, string_lights], mats
 
 
 def setup_world_and_lights(mode="day", mats=None):
-    # Remove existing lights
     for obj in list(bpy.data.objects):
         if obj.type == "LIGHT":
             bpy.data.objects.remove(obj, do_unlink=True)
 
     world = bpy.context.scene.world or bpy.data.worlds.new("CozyWorld")
     bpy.context.scene.world = world
-    world.use_nodes = True
     nt = world.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputWorld")
     bg = nt.nodes.new("ShaderNodeBackground")
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
 
-    def add_area(name, loc, target, energy, color_hex, size=3.0):
+    def add_area(name, loc, target, energy, color_hex, size=4.5):
         ldata = bpy.data.lights.new(name=name, type="AREA")
         ldata.energy = energy
         ldata.color = hex_to_rgba(color_hex)[:3]
@@ -592,7 +1036,7 @@ def setup_world_and_lights(mode="day", mats=None):
         bpy.context.collection.objects.link(lobj)
         return lobj
 
-    def add_point(name, loc, energy, color_hex, radius=0.18):
+    def add_point(name, loc, energy, color_hex, radius=0.22):
         ldata = bpy.data.lights.new(name=name, type="POINT")
         ldata.energy = energy
         ldata.color = hex_to_rgba(color_hex)[:3]
@@ -603,67 +1047,70 @@ def setup_world_and_lights(mode="day", mats=None):
         return lobj
 
     if mode == "day":
-        bg.inputs["Color"].default_value = hex_to_rgba("#EDE4F3")
-        bg.inputs["Strength"].default_value = 0.82
-        # Soft pastel warm sun key from front-right
-        add_area("Key_Day", (4.8, -4.4, 6.2), (0.0, 0.0, 0.8), energy=360, color_hex="#FFF2E2", size=3.8)
-        # Soft lilac-pink fill from left-front (gives Sooah's signature dreamy bounce!)
-        add_area("Fill_Day", (-4.2, -4.8, 3.6), (0.0, 0.2, 1.0), energy=150, color_hex="#F4DFF2", size=4.5)
-        # Gentle window sunbeam from right wall
-        add_area("Window_Day", (1.0, 2.8, 1.8), (-0.4, 0.2, 0.5), energy=95, color_hex="#FFF0C8", size=1.4)
-        # Subtle warm interior desk lamp accent
-        add_point("Lamp_Day", (-1.42, -0.20, 0.88), energy=10, color_hex="#FFD584", radius=0.15)
+        # Creamy airy pastel lilac-cream world + super wide soft Area Lights (Sooah-grade soft GI!)
+        bg.inputs["Color"].default_value = hex_to_rgba("#F2EBF7")
+        bg.inputs["Strength"].default_value = 1.05
+        # Giant soft warm key light (size 6.2 -> buttery soft shadow penumbra!)
+        add_area("Key_Day", (5.4, -5.0, 6.8), (0.0, 0.0, 0.8), energy=500, color_hex="#FFF7EC", size=6.2)
+        # Wide pastel pink-lilac fill from left-front (gives Sooah's signature dreamy bounce!)
+        add_area("Fill_Day", (-4.8, -5.2, 4.2), (0.0, 0.2, 1.0), energy=265, color_hex="#FBE8F6", size=6.4)
+        # Warm window sunbeam pouring across right wall & rug
+        add_area("Window_Day", (1.0, 3.0, 1.9), (-0.4, 0.0, 0.5), energy=145, color_hex="#FFF3D4", size=1.8)
+        # Subtle low warm bounce so under-desk shadows stay creamy peach-brown, never muddy gray
+        add_area("FrontBounce_Day", (2.8, -4.4, 1.0), (-0.6, 0.3, 0.5), energy=65, color_hex="#FFEBD9", size=3.8)
         if mats:
-            mats["lamp_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.35
-            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.75
-            mats["string_bulb"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.45
-            mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.55
+            mats["lamp_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.45
+            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_to_rgba("#FFF6DC")
+            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.90
+            mats["string_bulb"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.55
+            mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 0.65
     else:
-        # Cozy Twilight / Night mode: soft plum ambient + glowing warm desk lamp & fairy lights!
-        bg.inputs["Color"].default_value = hex_to_rgba("#2B2344")
-        bg.inputs["Strength"].default_value = 0.45
-        # Cool moonlight from right window
-        add_area("Moon_Night", (1.2, 3.2, 2.4), (-0.3, -0.2, 0.5), energy=85, color_hex="#A7C4FF", size=1.8)
-        # Gentle twilight rim
-        add_area("Rim_Night", (4.5, -4.5, 5.2), (0.0, 0.0, 0.8), energy=75, color_hex="#9B8AD4", size=4.0)
-        # Warm cozy desk lamp pool!
-        add_point("Lamp_Night", (-1.28, -0.14, 0.94), energy=95, color_hex="#FFB454", radius=0.22)
+        # Cozy Twilight / Night mode: deep lavender dusk + glowing warm lamps & fairy lights!
+        bg.inputs["Color"].default_value = hex_to_rgba("#241C3E")
+        bg.inputs["Strength"].default_value = 0.26
+        # Cool moonlight through right window
+        add_area("Moon_Night", (1.2, 3.2, 2.4), (-0.3, -0.2, 0.5), energy=105, color_hex="#92B8FF", size=2.2)
+        # Soft twilight rim
+        add_area("Rim_Night", (4.8, -4.8, 5.4), (0.0, 0.0, 0.8), energy=60, color_hex="#8E7CC8", size=5.0)
+        # Warm glowing mushroom desk lamp
+        add_point("Lamp_Night", (-1.34, -0.20, 0.98), energy=115, color_hex="#FFB04D", radius=0.26)
+        # Under-desk blue mini floor lamp glow!
+        add_point("FloorLamp_Night", (-1.28, 0.98, 0.30), energy=42, color_hex="#FFD17A", radius=0.22)
         # Soft pink-lavender monitor glow
-        add_point("Screen_Night", (-1.24, 0.42, 1.06), energy=26, color_hex="#F5A8D4", radius=0.25)
-        # Overhead warm string lights bounce
-        add_point("Strings_Night1", (-1.35, 0.40, 2.05), energy=36, color_hex="#FFCE73", radius=0.35)
-        add_point("Strings_Night2", (-0.60, 1.35, 2.05), energy=32, color_hex="#FFCE73", radius=0.35)
-        # Soft warm pool near pet corner & front signs so wooden signs stay legible at night!
-        add_point("Signs_Night", (-1.30, -2.25, 1.65), energy=38, color_hex="#FFD59E", radius=0.35)
-        add_point("Rug_Night", (0.45, -0.35, 1.35), energy=30, color_hex="#FFE0B5", radius=0.45)
+        add_point("Screen_Night", (-1.26, 0.42, 1.12), energy=32, color_hex="#F7AED8", radius=0.28)
+        # Overhead warm fairy string lights bounce
+        add_point("Strings_Night1", (-1.36, 0.38, 2.08), energy=42, color_hex="#FFCE73", radius=0.40)
+        add_point("Strings_Night2", (-0.58, 1.35, 2.08), energy=36, color_hex="#FFCE73", radius=0.40)
+        # Gentle lantern pool on front rug & wooden signposts
+        add_point("Signs_Night", (-1.35, -2.25, 1.65), energy=42, color_hex="#FFD8A6", radius=0.42)
+        add_point("Rug_Night", (0.45, -0.35, 1.35), energy=28, color_hex="#FFE2B8", radius=0.52)
         if mats:
-            mats["lamp_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3.8
-            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_to_rgba("#6E88C9")
-            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.15
-            mats["string_bulb"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3.2
-            mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.6
+            mats["lamp_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 4.2
+            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value = hex_to_rgba("#6E8AD0")
+            mats["window_glow"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.25
+            mats["string_bulb"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 3.6
+            mats["screen"].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 1.8
 
 
-def unwrap_shared_atlas(bake_targets):
+def unwrap_group(objs):
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in bake_targets:
+    for obj in objs:
         obj.select_set(True)
-    bpy.context.view_layer.objects.active = bake_targets[0]
+    bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.008, scale_to_bounds=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.006, scale_to_bounds=True)
     bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.object.select_all(action="DESELECT")
 
 
-def bake_mode_to_image(bake_targets, image_name, output_path, res=2048):
+def bake_group_to_image(objs, image_name, output_path, res=2048, samples=48):
     img = bpy.data.images.new(name=image_name, width=res, height=res, alpha=False)
     img.colorspace_settings.name = "sRGB"
 
-    # Add an unconnected Image Texture node pointing to `img` in every material on bake_targets
     temp_nodes = []
     seen_mats = set()
-    for obj in bake_targets:
+    for obj in objs:
         for slot in obj.material_slots:
             mat = slot.material
             if mat and mat not in seen_mats:
@@ -677,41 +1124,37 @@ def bake_mode_to_image(bake_targets, image_name, output_path, res=2048):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 32
+    scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.use_denoising = True
-    scene.cycles.max_bounces = 6
-    scene.cycles.diffuse_bounces = 4
+    scene.cycles.max_bounces = 8
+    scene.cycles.diffuse_bounces = 6
     scene.cycles.glossy_bounces = 2
     scene.render.bake.use_pass_direct = True
     scene.render.bake.use_pass_indirect = True
     scene.render.bake.use_pass_color = True
-    scene.render.bake.margin = 6
+    scene.render.bake.margin = 8
     scene.render.bake.use_clear = True
 
-    # Bake all targets together into the shared atlas in ONE Cycles call!
     bpy.ops.object.select_all(action="DESELECT")
-    for obj in bake_targets:
+    for obj in objs:
         obj.select_set(True)
-    bpy.context.view_layer.objects.active = bake_targets[0]
+    bpy.context.view_layer.objects.active = objs[0]
     bpy.ops.object.bake(type="COMBINED")
     bpy.ops.object.select_all(action="DESELECT")
 
-    # Save as WebP for crisp lightweight browser loading
     scene.render.image_settings.file_format = "WEBP"
     scene.render.image_settings.quality = 88
     img.save_render(output_path)
 
-    # Clean up temporary bake nodes
     for nt, node in temp_nodes:
         nt.nodes.remove(node)
 
     return img
 
 
-def assign_baked_material(bake_targets, day_img):
-    baked_mat = bpy.data.materials.new(name="MAT_StageBaked")
-    baked_mat.use_nodes = True
+def assign_atlas_material(objs, mat_name, day_img):
+    baked_mat = bpy.data.materials.new(name=mat_name)
     nt = baked_mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
@@ -723,7 +1166,7 @@ def assign_baked_material(bake_targets, day_img):
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
 
-    for obj in bake_targets:
+    for obj in objs:
         obj.data.materials.clear()
         obj.data.materials.append(baked_mat)
 
@@ -734,14 +1177,12 @@ def render_preview(filename, include_chars=False):
     scene.cycles.device = "CPU"
     scene.cycles.samples = 28
     scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 8
+    scene.cycles.diffuse_bounces = 6
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 800
     scene.render.resolution_percentage = 100
-    scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "None"
-    scene.view_settings.exposure = 0.05
 
-    # Camera matching Three.js isometric FOV 32 deg showing full pond + signpost + roof
     cam_data = bpy.data.cameras.new("PreviewCam")
     cam_data.lens_unit = "FOV"
     cam_data.angle = math.radians(32)
@@ -760,9 +1201,8 @@ def render_preview(filename, include_chars=False):
         if os.path.exists(lila_path):
             bpy.ops.import_scene.gltf(filepath=lila_path)
             lila_new = [o for o in bpy.data.objects if o not in before]
-            roots = [o for o in lila_new if o.parent is None]
-            for r in roots:
-                r.location = Vector((-0.60, 0.42, 0.0))
+            for r in [o for o in lila_new if o.parent is None]:
+                r.location = Vector((-0.58, 0.44, 0.0))
                 r.rotation_mode = "XYZ"
                 r.rotation_euler = (0.0, 0.0, math.radians(-90))
             imported_objs.extend(lila_new)
@@ -770,18 +1210,16 @@ def render_preview(filename, include_chars=False):
         if os.path.exists(raka_path):
             bpy.ops.import_scene.gltf(filepath=raka_path)
             raka_new = [o for o in bpy.data.objects if o not in before]
-            roots = [o for o in raka_new if o.parent is None]
-            for r in roots:
-                r.location = Vector((0.45, -0.35, 0.028))
+            for r in [o for o in raka_new if o.parent is None]:
+                r.location = Vector((0.76, -0.58, 0.032))
                 r.rotation_mode = "XYZ"
-                r.rotation_euler = (0.0, 0.0, math.radians(45))
+                r.rotation_euler = (0.0, 0.0, math.radians(40))
             imported_objs.extend(raka_new)
 
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = filename
     bpy.ops.render.render(write_still=True)
 
-    # Clean up camera & temporary imported characters
     bpy.data.objects.remove(cam_obj, do_unlink=True)
     for o in imported_objs:
         if o.name in bpy.data.objects:
@@ -790,40 +1228,54 @@ def render_preview(filename, include_chars=False):
 
 def main():
     clear_scene()
-    bake_targets, emissive_targets, mats = build_cozy_room()
+    atlas_room, atlas_props, _emissive, mats = build_cozy_room_v2()
 
-    # Use Filmic/AgX consistently for crisp pastel tones
+    # Creamy bright AgX calibration for true pastel milk-white walls
     scene = bpy.context.scene
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.exposure = 0.1
+    scene.view_settings.look = "AgX - Base Contrast"
+    scene.view_settings.exposure = 0.28
 
-    print("[CozyStage] Unwrapping shared 2048px UV atlas...")
-    unwrap_shared_atlas(bake_targets)
+    print("[CozyStage V2] Unwrapping Dual 2048px UV Atlases (Room + Props)...", flush=True)
+    unwrap_group(atlas_room)
+    unwrap_group(atlas_props)
 
-    # 1. DAY lighting & Cycles bake + preview render
-    print("[CozyStage] Baking Day Cycles lightmap...")
+    # 1. DAY Cycles Bakes (Dual 2048px) + QA Render
+    print("[CozyStage V2] Baking Day Cycles lightmaps...", flush=True)
     setup_world_and_lights("day", mats)
-    day_webp = os.path.join(STAGE_DIR, "stage-day.webp")
-    day_img = bake_mode_to_image(bake_targets, "StageDayBaked", day_webp, res=2048)
+    room_day_img = bake_group_to_image(
+        atlas_room, "RoomDayBaked", os.path.join(STAGE_DIR, "stage-room-day.webp"), res=2048, samples=32
+    )
+    print("[CozyStage V2] Saved stage-room-day.webp", flush=True)
+    props_day_img = bake_group_to_image(
+        atlas_props, "PropsDayBaked", os.path.join(STAGE_DIR, "stage-props-day.webp"), res=2048, samples=32
+    )
+    print("[CozyStage V2] Saved stage-props-day.webp", flush=True)
     render_preview(os.path.join(IMAGES_DIR, "cozy-room-day.png"), include_chars=True)
 
-    # 2. NIGHT lighting & Cycles bake + preview render
-    print("[CozyStage] Baking Night Cycles lightmap...")
+    # 2. NIGHT Cycles Bakes (Dual 2048px) + QA Render
+    print("[CozyStage V2] Baking Night Cycles lightmaps...", flush=True)
     setup_world_and_lights("night", mats)
-    night_webp = os.path.join(STAGE_DIR, "stage-night.webp")
-    bake_mode_to_image(bake_targets, "StageNightBaked", night_webp, res=2048)
+    bake_group_to_image(
+        atlas_room, "RoomNightBaked", os.path.join(STAGE_DIR, "stage-room-night.webp"), res=2048, samples=32
+    )
+    print("[CozyStage V2] Saved stage-room-night.webp", flush=True)
+    bake_group_to_image(
+        atlas_props, "PropsNightBaked", os.path.join(STAGE_DIR, "stage-props-night.webp"), res=2048, samples=32
+    )
+    print("[CozyStage V2] Saved stage-props-night.webp", flush=True)
     render_preview(os.path.join(IMAGES_DIR, "cozy-room-night.png"), include_chars=True)
 
-    # 3. Assign baked material & export clean GLB (without lights/camera/characters)
+    # 3. Export clean GLB with 2 distinct named baked material slots (MAT_RoomBaked + MAT_PropsBaked)
     for obj in list(bpy.data.objects):
         if obj.type in ("LIGHT", "CAMERA"):
             bpy.data.objects.remove(obj, do_unlink=True)
 
-    # Use day baked image for default GLB material (Three.js loads stage-day.webp & stage-night.webp directly!)
-    assign_baked_material(bake_targets, day_img)
+    assign_atlas_material(atlas_room, "MAT_RoomBaked", room_day_img)
+    assign_atlas_material(atlas_props, "MAT_PropsBaked", props_day_img)
 
     glb_path = os.path.join(STAGE_DIR, "cozy-room-stage.glb")
-    print(f"[CozyStage] Exporting {glb_path}...")
+    print(f"[CozyStage V2] Exporting {glb_path}...")
     bpy.ops.export_scene.gltf(
         filepath=glb_path,
         export_format="GLB",
@@ -833,7 +1285,7 @@ def main():
         export_image_quality=85,
         export_materials="EXPORT",
     )
-    print("[CozyStage] Done! Exported GLB + Day/Night baked textures + QA renders.")
+    print("[CozyStage V2] Done! Exported GLB + Dual 2048px Day/Night atlases + QA renders.")
 
 
 if __name__ == "__main__":
