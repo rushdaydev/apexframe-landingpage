@@ -48,12 +48,12 @@ export const UNIVERSE_VOLUMES: readonly UniverseVolume[] = [
     status: 'released',
     statusLabel: 'Released Now',
     description:
-      'Build a full neighborhood and workplace cast in one consistent clay style without re-rigging a single skeleton. Every character shares one 23-bone rig, 12 synced facial expressions, 6 hand poses, and 26 everyday animations across four age tiers (1.40 m to 1.78 m).',
+      '24 clay-style characters who share one 23-bone rig, so you can swap any model in code without retargeting. Each one includes 12 synced facial expressions, 6 hand poses, and 26 everyday clips across four heights (1.40 m to 1.78 m).',
     highlights: [
-      '24 characters across 4 age tiers (8 family + 16 workplace roles)',
-      '39 baked 24 fps animations (26 everyday + 13 looping job clips)',
+      '24 characters across 4 heights (8 family + 16 workplace roles)',
+      '39 baked 24 fps clips (26 everyday + 13 looping job clips)',
       '1.55–1.66 MB per animated .glb (11.5k–14.7k tris)',
-      '21–31 named solid PBR slots for instant recoloring in Three.js',
+      '21–31 named solid PBR slots for direct recoloring in Three.js',
     ],
     gumroadUrl: STUDIO_LINKS.gumroadUrl,
     itchUrl: STUDIO_LINKS.itchUrl,
@@ -63,15 +63,15 @@ export const UNIVERSE_VOLUMES: readonly UniverseVolume[] = [
     id: 'cozy-and-pets',
     volumeNumber: 'Vol. 02',
     title: 'Cozy & Pets',
-    subtitle: 'Companion Animals & Cozy Pet Props',
+    subtitle: 'Companion Pets & Matching Room Props',
     status: 'in-development',
     statusLabel: 'In Development',
     description:
-      'Matching clay-style companion pets, cozy beds, bowls, and playful animal animation loops crafted to the exact scale, shader finish, and Three.js-ready pipeline as Cozy & Friends.',
+      'Animated pets, beds, and bowls modeled at the same scale and matte clay finish as Cozy & Friends so they drop straight into your Vol. 01 scenes.',
     highlights: [
-      'Built to share proportions & clay warmth with Vol. 01 characters',
-      'Lightweight animated .glb & .fbx for Three.js videos and cozy games',
-      'Follow Rushday.dev Studio on itch.io or YouTube for launch alerts',
+      'Matched scale and matte PBR materials for Vol. 01 characters',
+      'Lightweight animated .glb and .fbx files for Three.js, Unity, and Godot',
+      'Follow Rushday.dev on itch.io or YouTube to hear when Vol. 02 ships',
     ],
     previewImage: '/images/cozy-room-night.png',
   },
@@ -83,15 +83,15 @@ export const COZY_EDITIONS: readonly PackEdition[] = [
     name: 'Free Sample (Raka)',
     priceLabel: '$0',
     priceNumeric: 0,
-    badge: 'Try Before You Buy',
+    badge: 'Free Test Rig',
     fileSize: '2.54 MB',
     formats: ['.glb', '.fbx', 'TECHNICAL_SPEC.md'],
     summary:
-      'Download Raka free to verify the 23-bone rig, 12 facial expressions, 26 clips, and material recoloring directly inside your own Three.js, Blender, Godot, or Unity scene.',
+      'Load Raka into your own Three.js, Blender, Godot, or Unity scene first. Check the 23-bone rig, 26 clips, 12 expressions, and color slots before spending a cent.',
     features: [
       '1 complete character (Raka, Student · 1.40 m)',
       'All 26 everyday clips, 12 facial morphs & 6 hand poses',
-      'Personal + commercial license (attribution appreciated)',
+      'Personal and commercial license (credit appreciated)',
     ],
     licenseNote: 'Personal + commercial license',
   },
@@ -101,14 +101,14 @@ export const COZY_EDITIONS: readonly PackEdition[] = [
     priceLabel: '$29',
     priceNumeric: 29,
     perCharNote: '~$1.21 / character',
-    badge: 'Recommended for Devs',
+    badge: 'For Devs & Creators',
     highlighted: true,
     fileSize: '64.96 MB',
     formats: ['.glb', '.fbx', 'Preview Sheets', 'TECHNICAL_SPEC.md'],
     summary:
-      'Every character ready to drop into Three.js 3D storytelling videos, cozy indie games, and WebGL experiences.',
+      'All 24 characters exported in .glb and .fbx for Three.js videos, indie games, and browser scenes.',
     features: [
-      'All 24 rigged characters across 4 age tiers (1.40–1.78 m)',
+      'All 24 rigged characters across 4 heights (1.40–1.78 m)',
       '39 baked 24 fps clips (26 everyday + 13 occupation loops)',
       'Royalty-free commercial license (solo or team up to 10 seats)',
     ],
@@ -120,15 +120,15 @@ export const COZY_EDITIONS: readonly PackEdition[] = [
     priceLabel: '$49',
     priceNumeric: 49,
     perCharNote: '~$2.04 / character',
-    badge: 'Best for Animators',
+    badge: 'For Blender Animators',
     fileSize: '123.88 MB',
     formats: ['.glb', '.fbx', '.blend (5.3+)', 'TECHNICAL_SPEC.md'],
     summary:
-      'Full source control for Blender animators and YouTube creators who want custom poses, NLA editing, and direct facial slider access.',
+      'Adds all 24 clean Blender 5.3 (.blend) source files so you can tweak poses, edit NLA tracks, and key facial sliders directly.',
     features: [
-      'Everything included in Full Pack (24 .glb + 24 .fbx)',
-      '24 clean Blender 5.3+ (.blend) source files with NLA tracks',
-      'Timeline markers & facial expression sliders ready to customize',
+      'Everything in Full Pack (24 .glb + 24 .fbx)',
+      '24 Blender 5.3+ (.blend) source files with NLA tracks',
+      'Timeline markers and facial sliders set up for custom edits',
     ],
     licenseNote: 'Commercial up to 10 seats',
   },
@@ -293,39 +293,39 @@ export const HOTSPOT_CONFIG: Record<
   { tooltip: string; action: HotspotAction }
 > = {
   Sign_Packs: {
-    tooltip: 'Packs & Editions — Vol. 01 & Vol. 02',
+    tooltip: 'Browse packs and editions (Vol. 01 & Vol. 02)',
     action: { kind: 'modal', modal: 'packs', section: 'vol1' },
   },
   Sign_Cast: {
-    tooltip: '24 Characters, 39 Clips & Three.js Specs',
+    tooltip: 'See all 24 characters, 39 clips, and Three.js specs',
     action: { kind: 'modal', modal: 'cast' },
   },
   Sign_Free: {
-    tooltip: 'Download Raka Free ($0 Sample)',
+    tooltip: 'Download Raka free ($0 sample)',
     action: { kind: 'modal', modal: 'free-raka' },
   },
   Sign_Studio: {
-    tooltip: 'About Rushday.dev Studio & Licensing FAQ',
+    tooltip: 'About Rushday.dev and licensing FAQ',
     action: { kind: 'modal', modal: 'studio' },
   },
   Prop_PetCorner: {
-    tooltip: 'Teaser: Vol. 02 Cozy & Pets (In Development)',
+    tooltip: 'Vol. 02 preview: Cozy & Pets (in development)',
     action: { kind: 'modal', modal: 'packs', section: 'vol2' },
   },
   Prop_DeskLamp: {
-    tooltip: 'Click Lamp — Switch Day / Night Mood',
+    tooltip: 'Click lamp to switch Day / Night',
     action: { kind: 'toggle-mood' },
   },
   Prop_CoffeeMug: {
-    tooltip: 'Fresh Brew — Click for Steam',
+    tooltip: 'Click mug for extra steam',
     action: { kind: 'coffee-steam' },
   },
   Character_Raka: {
-    tooltip: 'Click Raka — Test 26 Animations, Expressions & Recolor',
+    tooltip: 'Click Raka to test 26 clips, expressions, and colors',
     action: { kind: 'character', characterId: 'raka' },
   },
   Character_Lila: {
-    tooltip: 'Click Lila — Test 26 Animations, Expressions & Recolor',
+    tooltip: 'Click Lila to test 26 clips, expressions, and colors',
     action: { kind: 'character', characterId: 'lila' },
   },
 };
@@ -337,26 +337,26 @@ export function resolveHotspotAction(hotspotId: HotspotId): HotspotAction {
 export const STUDIO_FAQS: readonly StudioFaqItem[] = [
   {
     id: 'commercial',
-    question: 'Can I use these in commercial games, monetized YouTube channels, or client work?',
+    question: 'Can I use these in commercial games, monetized YouTube videos, or client work?',
     answer:
-      'Yes. Both Full Pack ($29) and Pro Blender Edition ($49) include a royalty-free commercial license for unlimited games, 3D storytelling videos, WebGL apps, and client work (solo creator or team up to 10 seats). Reselling or redistributing the raw 3D files is not permitted.',
+      'Yes. Both Full Pack ($29) and Pro Blender Edition ($49) include a royalty-free commercial license for games, monetized YouTube videos, web apps, and client work (solo or teams up to 10 seats). You just cannot resell or redistribute the raw 3D files.',
   },
   {
     id: 'materials',
     question: 'Do the characters have UV maps or PNG textures?',
     answer:
-      'No. Each character uses 21 to 31 named solid PBR material slots plus a COLOR_0 vertex color cheek blush. That keeps each animated .glb lightweight (1.55–1.66 MB) and lets you recolor outfits directly in Three.js, Unity, Godot, or Blender without repainting UVs.',
+      'No. Each character uses 21 to 31 solid PBR material slots plus a COLOR_0 vertex color for cheek blush. That keeps each animated .glb at 1.55–1.66 MB and lets you recolor outfits directly in Three.js, Unity, Godot, or Blender without touching UVs.',
   },
   {
     id: 'props',
     question: 'Are props like mugs or tools included in Vol. 01?',
     answer:
-      'Vol. 01 contains the 24 animated characters only. Socket bones (Hand.L, Hand.R, Head, Spine2) are cleanly named and documented in TECHNICAL_SPEC.md so you can attach your own props effortlessly.',
+      'Vol. 01 ships with the 24 animated characters. Four socket bones (Hand.L, Hand.R, Head, Spine2) are named and documented in TECHNICAL_SPEC.md so you can parent your own mugs, phones, or tools directly to each rig.',
   },
   {
     id: 'production',
     question: 'How were the Cozy Universe assets made?',
     answer:
-      'Every mesh, 23-bone rig, facial blendshape, and animation is built locally in Blender 5.3 by Rushday.dev Studio using a deterministic Python (bpy) pipeline, manual visual QA, and automated Blender + Three.js verification. Zero generative 3D mesh or image AI tools are used.',
+      'We build every mesh, 23-bone rig, blendshape, and clip locally in Blender 5.3 with a Python (bpy) pipeline, then check each export by hand in Blender and Three.js. We do not use generative 3D mesh or image AI tools.',
   },
 ];

@@ -320,67 +320,67 @@ export function mountCozyRoomScene(
     callbacks.onProgress?.(completedSteps / totalSteps, label);
   };
 
-  callbacks.onProgress?.(0.05, 'Warming up cozy studio...');
+  callbacks.onProgress?.(0.05, 'Opening studio room...');
 
   Promise.all([
     loadGltf(gltfLoader, STAGE_ASSETS.stageGlb).then((g) => {
-      reportStep('Loading Blender V3 room & cyclorama...');
+      reportStep('Loading 3D studio room...');
       return g;
     }),
     loadTexture(texLoader, STAGE_ASSETS.roomDay, stageAnisotropy).then((t) => {
-      reportStep('Loading Cycles Day room lightmap...');
+      reportStep('Loading daytime room lighting...');
       return t;
     }),
     loadTexture(texLoader, STAGE_ASSETS.roomNight, stageAnisotropy).then(
       (t) => {
-        reportStep('Loading Cycles Night room lightmap...');
+        reportStep('Loading night room lighting...');
         return t;
       }
     ),
     loadTexture(texLoader, STAGE_ASSETS.propsDay, stageAnisotropy).then((t) => {
-      reportStep('Loading Cycles Day prop atlas...');
+      reportStep('Loading daytime room props...');
       return t;
     }),
     loadTexture(texLoader, STAGE_ASSETS.propsNight, stageAnisotropy).then(
       (t) => {
-        reportStep('Loading Cycles Night prop atlas...');
+        reportStep('Loading night room props...');
         return t;
       }
     ),
     loadTexture(texLoader, STAGE_ASSETS.backdropDay, stageAnisotropy).then(
       (t) => {
-        reportStep('Loading studio cyclorama (Day)...');
+        reportStep('Loading daytime backdrop...');
         return t;
       }
     ),
     loadTexture(texLoader, STAGE_ASSETS.backdropNight, stageAnisotropy).then(
       (t) => {
-        reportStep('Loading studio cyclorama (Night)...');
+        reportStep('Loading night backdrop...');
         return t;
       }
     ),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.raka.modelUrl).then((g) => {
-      reportStep('Rigging Raka (26 clips)...');
+      reportStep('Loading Raka (26 clips)...');
       return g;
     }),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.lila.modelUrl).then((g) => {
-      reportStep('Rigging Lila (26 clips)...');
+      reportStep('Loading Lila (26 clips)...');
       return g;
     }),
     loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
-      reportStep('Loading custom clay smartphone...');
+      reportStep('Loading hand props...');
       return g;
     }),
     loadGltf(gltfLoader, COFFEE_MUG_GLB_URL).then((g) => {
-      reportStep('Loading custom clay coffee mug...');
+      reportStep('Loading coffee mug prop...');
       return g;
     }),
     loadPropBindingsConfig().then((res) => {
-      reportStep('Calibrating Hand.L prop sockets...');
+      reportStep('Setting up hand sockets...');
       return res.data ?? DEFAULT_PROP_BINDINGS_CONFIG;
     }),
     loadPhoneClearanceConfig().then((res) => {
-      reportStep('Applying Lila Look_Phone clearance...');
+      reportStep('Finishing character setup...');
       return res.data;
     }),
   ])

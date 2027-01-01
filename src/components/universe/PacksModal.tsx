@@ -49,7 +49,7 @@ export function PacksModal({
               data-clay-item
               className="text-xs leading-relaxed text-muted-foreground sm:text-sm"
             >
-              Blender-crafted clay 3D series built for Three.js storytelling videos, cozy games, Unity, and Godot. Checkout &amp; lifetime downloads hosted on Gumroad and itch.io.
+              Rigged clay-style 3D characters built in Blender 5.3 for Three.js videos, indie games, Unity, and Godot. Downloads and updates are hosted on Gumroad and itch.io.
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -166,7 +166,7 @@ export function PacksModal({
                   {vol2.volumeNumber} · {vol2.statusLabel}
                 </span>
                 <h3 className="font-display text-lg font-bold text-foreground sm:text-xl">
-                  {vol2.title} — {vol2.subtitle}
+                  {vol2.title}: {vol2.subtitle}
                 </h3>
                 <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
                   {vol2.description}
@@ -200,7 +200,7 @@ export function PacksModal({
                 rel="noopener noreferrer"
                 className="cozy-tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-extrabold text-foreground hover:bg-muted"
               >
-                <span>Follow on itch.io for Launch Alert</span>
+                <span>Follow on itch.io</span>
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
               <a
@@ -209,7 +209,7 @@ export function PacksModal({
                 rel="noopener noreferrer"
                 className="cozy-tactile-btn inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-1.5 text-xs font-extrabold text-foreground hover:bg-muted"
               >
-                <span>Watch Devlogs on YouTube</span>
+                <span>Watch Devlogs</span>
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
             </div>
@@ -219,7 +219,7 @@ export function PacksModal({
         {/* Pinned Checkout Footer */}
         <div className="flex shrink-0 flex-col gap-3 border-t border-border/80 bg-muted/30 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
           <p className="text-xs font-semibold text-muted-foreground">
-            Instant download &amp; updates. Seasonal discounts apply automatically on the store page.
+            Instant download after checkout. Store discounts apply automatically.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <a
@@ -228,7 +228,7 @@ export function PacksModal({
               rel="noopener noreferrer"
               className="cozy-tactile-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-xs"
             >
-              <span>Get on Gumroad</span>
+              <span>Get Pack on Gumroad</span>
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
             <a
@@ -237,7 +237,7 @@ export function PacksModal({
               rel="noopener noreferrer"
               className="cozy-tactile-btn inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-4 py-2 text-xs font-extrabold text-foreground hover:bg-muted"
             >
-              <span>Get on itch.io</span>
+              <span>Get Pack on itch.io</span>
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
           </div>

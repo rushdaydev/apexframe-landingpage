@@ -66,7 +66,7 @@ export function PreloaderOverlay({
         )}
 
         <p className="text-xs text-muted-foreground">
-          Drag to orbit · Click wooden signs or characters to explore
+          Drag to look around · Click any wooden sign or character
         </p>
       </div>
     </div>

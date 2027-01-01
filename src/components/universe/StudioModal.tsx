@@ -37,13 +37,13 @@ export function StudioModal({ open, onOpenChange }: StudioModalProps) {
               data-clay-item
               className="font-display text-2xl font-bold sm:text-[1.75rem]"
             >
-              Handcrafted Local Blender Pipeline
+              Made in Blender by Rushday.dev
             </DialogTitle>
             <DialogDescription
               data-clay-item
               className="text-xs leading-relaxed text-muted-foreground sm:text-sm"
             >
-              Cozy Universe is an independent 3D asset library built by Rushday.dev Studio for Three.js storytelling creators, cozy game developers, and Blender animators.
+              Independent 3D character packs built for Three.js video creators, indie game devs, and Blender animators.
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -59,14 +59,14 @@ export function StudioModal({ open, onOpenChange }: StudioModalProps) {
             </span>
             <div className="space-y-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
               <div className="font-display text-sm font-bold text-foreground">
-                Zero Generative 3D Mesh or Image AI
+                No Generative 3D or Image AI
               </div>
               <p>
-                Every character, 23-bone rig, facial blendshape, and room diorama is constructed locally in Blender 5.3 via our deterministic Python (
+                We model, rig, and animate every character locally in Blender 5.3 with Python (
                 <span className="font-mono font-semibold text-foreground">
                   bpy
                 </span>
-                ) pipeline with manual visual QA and automated Three.js tests.
+                ), then test every .glb export in Three.js before release.
               </p>
             </div>
           </div>

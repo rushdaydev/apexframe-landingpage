@@ -1,6 +1,6 @@
 {
   "name": "Cozy Universe by Rushday.dev",
-  "description": "Interactive Three.js 3D studio diorama showcasing Cozy & Friends (24 rigged clay-style 3D characters, 39 animations, 12 facial expressions) crafted locally in Blender by Rushday.dev Studio.",
+  "description": "Interactive Three.js studio room for Cozy & Friends: 24 rigged 3D characters, 39 animations, and 12 facial expressions built in Blender 5.3 by Rushday.dev.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

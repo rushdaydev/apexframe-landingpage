@@ -49,7 +49,7 @@ export default function App() {
 
   const [sceneReady, setSceneReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0.05);
-  const [loadLabel, setLoadLabel] = useState('Warming up cozy studio...');
+  const [loadLabel, setLoadLabel] = useState('Opening studio room...');
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [hoverTooltip, setHoverTooltip] = useState<HoverTooltipState | null>(null);

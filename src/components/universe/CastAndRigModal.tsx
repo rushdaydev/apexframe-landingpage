@@ -139,7 +139,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
               data-clay-item
               className="line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:line-clamp-none sm:text-sm"
             >
-              Engineered for lightweight Three.js pipelines (1.55–1.66 MB per animated .glb) with drop-in support for Blender, Unity, Godot 4, and Unreal.
+              Each animated .glb weighs 1.55–1.66 MB for fast Three.js loading, with matching exports for Blender, Unity, Godot 4, and Unreal.
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -451,7 +451,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
         {/* Pinned Footer Bar */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/80 bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground sm:px-7 sm:py-3">
           <span className="hidden font-semibold sm:inline">
-            100% shared 23-bone rig — swap any character model without retargeting.
+            One shared 23-bone rig across all 24 models. Swap characters without retargeting.
           </span>
           <span className="font-mono text-[11px] font-bold text-foreground">
             24 Cast · 39 Clips · 18 Morphs

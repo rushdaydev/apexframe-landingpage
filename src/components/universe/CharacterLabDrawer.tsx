@@ -104,7 +104,7 @@ export function CharacterLabDrawer({
         <div className="flex items-center justify-between gap-2 sm:items-start">
           <div className="min-w-0">
             <p className="hidden text-[11px] font-extrabold uppercase tracking-wider text-primary sm:block">
-              Live Three.js Rig Lab
+              Live Rig Lab
             </p>
             <h2 className="truncate font-display text-base font-bold text-foreground sm:text-lg">
               {charMeta.name}{' '}
@@ -230,7 +230,7 @@ export function CharacterLabDrawer({
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
               <Palette className="size-3.5 text-primary" aria-hidden="true" />
-              Zero-UV Sweater Recolor
+              Sweater Color (No UVs)
             </span>
             <button
               type="button"
@@ -268,7 +268,7 @@ export function CharacterLabDrawer({
       {/* Pinned Conversion CTA Footer */}
       <div className="shrink-0 space-y-1.5 border-t border-border/80 bg-muted/30 px-3.5 py-2.5 sm:space-y-2 sm:px-5 sm:py-3.5">
         <p className="hidden text-xs font-semibold text-muted-foreground sm:block">
-          Test Raka&apos;s .glb + .fbx rig in your own project for $0:
+          Download Raka free (.glb + .fbx) to test in your own project:
         </p>
         <div className="grid grid-cols-2 gap-2">
           <a
@@ -277,7 +277,7 @@ export function CharacterLabDrawer({
             rel="noopener noreferrer"
             className="cozy-tactile-btn inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-xs font-extrabold text-primary-foreground shadow-xs sm:min-h-10 sm:py-2"
           >
-            <span>Gumroad</span>
+            <span>Get on Gumroad</span>
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
           <a
@@ -286,7 +286,7 @@ export function CharacterLabDrawer({
             rel="noopener noreferrer"
             className="cozy-tactile-btn inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-extrabold text-foreground hover:bg-muted sm:min-h-10 sm:py-2"
           >
-            <span>itch.io</span>
+            <span>Get on itch.io</span>
             <ExternalLink className="size-3.5" aria-hidden="true" />
           </a>
         </div>
