@@ -38,16 +38,20 @@ import type {
   HotspotId,
   LabSubjectId,
   ModalId,
+  PairedInteractionId,
   RecolorSwatch,
   ThemeMood,
 } from '@/types/universe.types';
 
-const INITIAL_SUBJECT_CLIPS: Record<LabSubjectId, string> = {
+const INITIAL_SUBJECT_CLIPS: Record<Exclude<LabSubjectId, 'paired'>, string> = {
   ...DEFAULT_CHARACTER_CLIPS,
   ...DEFAULT_PET_CLIPS,
 };
 
-const INITIAL_SUBJECT_EXPRESSIONS: Record<LabSubjectId, string> = {
+const INITIAL_SUBJECT_EXPRESSIONS: Record<
+  Exclude<LabSubjectId, 'paired'>,
+  string
+> = {
   raka: 'Smile_Happy',
   lila: 'Smile_Happy',
   milo: 'Happy',
@@ -72,11 +76,12 @@ export default function App() {
 
   const [labOpen, setLabOpen] = useState(false);
   const [activeSubject, setActiveSubject] = useState<LabSubjectId>('raka');
-  const [subjectClips, setSubjectClips] = useState<Record<LabSubjectId, string>>(
-    INITIAL_SUBJECT_CLIPS
-  );
+  const [activePair, setActivePair] = useState<PairedInteractionId>('pet-head');
+  const [subjectClips, setSubjectClips] = useState<
+    Record<Exclude<LabSubjectId, 'paired'>, string>
+  >(INITIAL_SUBJECT_CLIPS);
   const [subjectExpressions, setSubjectExpressions] = useState<
-    Record<LabSubjectId, string>
+    Record<Exclude<LabSubjectId, 'paired'>, string>
   >(INITIAL_SUBJECT_EXPRESSIONS);
   const [charSwatches, setCharSwatches] = useState<
     Record<CharacterId, string | null>
@@ -131,6 +136,10 @@ export default function App() {
   }, [labOpen]);
 
   const resetInactiveForSubject = useCallback((subjectId: LabSubjectId) => {
+    if (subjectId === 'paired') {
+      setSubjectClips({ ...INITIAL_SUBJECT_CLIPS });
+      return;
+    }
     if (isPetSubject(subjectId)) {
       const inactivePet = subjectId === 'milo' ? 'cuking' : 'milo';
       setSubjectClips((prev) => ({
@@ -228,13 +237,24 @@ export default function App() {
       audioRef.current?.playChime('click');
       resetInactiveForSubject(subjectId);
       setActiveSubject(subjectId);
+      if (subjectId === 'paired') {
+        sceneApiRef.current?.playPairedInteraction(activePair);
+        return;
+      }
       sceneApiRef.current?.enterCharacterLab(subjectId);
     },
-    [resetInactiveForSubject]
+    [activePair, resetInactiveForSubject]
   );
+
+  const handleSelectPair = useCallback((pairId: PairedInteractionId) => {
+    audioRef.current?.playChime('click');
+    setActivePair(pairId);
+    sceneApiRef.current?.playPairedInteraction(pairId);
+  }, []);
 
   const handleSelectClip = useCallback(
     (clipName: string) => {
+      if (activeSubject === 'paired') return;
       audioRef.current?.playChime('click');
       setSubjectClips((prev) => ({ ...prev, [activeSubject]: clipName }));
       sceneApiRef.current?.playCharacterClip(activeSubject, clipName);
@@ -244,6 +264,7 @@ export default function App() {
 
   const handleSelectExpression = useCallback(
     (expressionName: string) => {
+      if (activeSubject === 'paired') return;
       audioRef.current?.playChime('click');
       setSubjectExpressions((prev) => ({
         ...prev,
@@ -259,7 +280,7 @@ export default function App() {
 
   const handleSelectSwatch = useCallback(
     (swatch: RecolorSwatch | null) => {
-      if (isPetSubject(activeSubject)) return;
+      if (activeSubject === 'paired' || isPetSubject(activeSubject)) return;
       audioRef.current?.playChime('click');
       setCharSwatches((prev) => ({
         ...prev,
@@ -270,9 +291,10 @@ export default function App() {
     [activeSubject]
   );
 
-  const activeSwatchId = isPetSubject(activeSubject)
-    ? null
-    : charSwatches[activeSubject];
+  const activeSwatchId =
+    activeSubject === 'paired' || isPetSubject(activeSubject)
+      ? null
+      : charSwatches[activeSubject];
 
   return (
     <main className="relative h-full w-full overflow-hidden">
@@ -308,11 +330,19 @@ export default function App() {
       <CharacterLabDrawer
         open={labOpen}
         activeCharacter={activeSubject}
-        activeClip={subjectClips[activeSubject]}
-        activeExpression={subjectExpressions[activeSubject]}
+        activePair={activePair}
+        activeClip={
+          activeSubject === 'paired' ? 'Pet_Head' : subjectClips[activeSubject]
+        }
+        activeExpression={
+          activeSubject === 'paired'
+            ? 'Smile_Happy'
+            : subjectExpressions[activeSubject]
+        }
         activeSwatchId={activeSwatchId}
         onClose={handleCloseLab}
         onSelectCharacter={handleSelectLabSubject}
+        onSelectPair={handleSelectPair}
         onSelectClip={handleSelectClip}
         onSelectExpression={handleSelectExpression}
         onSelectSwatch={handleSelectSwatch}

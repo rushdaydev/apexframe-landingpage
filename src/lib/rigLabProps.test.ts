@@ -184,7 +184,7 @@ test('parseThrowBallTrackJson and sampleFetchBallFrame interpolate throw arc and
   const parsed = parseThrowBallTrackJson(raw);
   assert.equal(parsed.error, null);
   assert.ok(parsed.data);
-  assert.equal(parsed.data.positions.length, 95);
+  assert.equal(parsed.data.positions.length, 121);
 
   // Frame 0: in hand
   const start = sampleFetchBallFrame(parsed.data, 0);
@@ -195,8 +195,11 @@ test('parseThrowBallTrackJson and sampleFetchBallFrame interpolate throw arc and
   assert.ok(peak.position[1] > 0.85);
   assert.ok(peak.position[2] > 0.7);
 
-  // Frame 70 (~2.92s): settled on floor
-  const settled = sampleFetchBallFrame(parsed.data, 70 / 24);
-  assert.ok(settled.position[1] < 0.04);
-  assert.ok(settled.position[2] > 1.5);
+  // Solo mode clamps at pickupFrame (floor settle)
+  const settledSolo = sampleFetchBallFrame(parsed.data, 115 / 24, false);
+  assert.ok(settledSolo.position[1] < 0.04);
+
+  // Paired mode lifts ball into Milo's mouth after pickupFrame
+  const caughtPaired = sampleFetchBallFrame(parsed.data, 115 / 24, true);
+  assert.ok(caughtPaired.position[1] > 0.25);
 });

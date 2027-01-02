@@ -54,6 +54,7 @@ import type {
   HotspotId,
   HoverTargetId,
   LabSubjectId,
+  PairedInteractionId,
   RecolorSwatch,
   ThemeMood,
 } from '@/types/universe.types';
@@ -82,6 +83,7 @@ export type CozySceneApi = {
     swatch: RecolorSwatch | null
   ) => void;
   enterCharacterLab: (subjectId: LabSubjectId) => void;
+  playPairedInteraction: (pairId: PairedInteractionId) => void;
   exitCharacterLab: () => void;
   triggerCoffeeSteamBurst: () => void;
   dispose: () => void;
@@ -697,6 +699,7 @@ export function mountCozyRoomScene(
     },
 
     playCharacterClip(subjectId: LabSubjectId, clipName: string) {
+      if (subjectId === 'paired') return;
       if (isPetSubject(subjectId)) {
         petManager.playClip(subjectId, clipName);
         return;
@@ -709,6 +712,7 @@ export function mountCozyRoomScene(
     },
 
     setCharacterExpression(subjectId: LabSubjectId, expressionName: string) {
+      if (subjectId === 'paired') return;
       if (isPetSubject(subjectId)) {
         petManager.setExpression(subjectId, expressionName);
         return;
@@ -723,8 +727,24 @@ export function mountCozyRoomScene(
       characterManager.recolorOutfit(characterId, swatch);
     },
 
+    playPairedInteraction(pairId: PairedInteractionId) {
+      hoverController.setLabActive(true);
+      characterManager.stagePairedLab(pairId);
+      petManager.stagePairedLab(pairId);
+      const preset = pairId === 'throw-ball' ? 'pairedThrow' : 'paired';
+      const cfg = getResponsivePreset(preset, camera.aspect);
+      animateCameraTo(cfg.pos, cfg.target, 0.95);
+    },
+
     enterCharacterLab(subjectId: LabSubjectId) {
       hoverController.setLabActive(true);
+      if (subjectId === 'paired') {
+        characterManager.stagePairedLab('pet-head');
+        petManager.stagePairedLab('pet-head');
+        const cfg = getResponsivePreset('paired', camera.aspect);
+        animateCameraTo(cfg.pos, cfg.target, 0.95);
+        return;
+      }
       if (isPetSubject(subjectId)) {
         characterManager.pauseForPetLab();
         const preset = petManager.enterLab(subjectId);

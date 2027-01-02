@@ -7,11 +7,13 @@ import {
   applySyncedExpression,
   captureOriginalOutfit,
   computeClipGroundOffsetY,
+  computePairedHumanPose,
   createRakaAmbientDirector,
   needsLabCenterStaging,
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
+  V11_RAKA_MILO_PAIRS,
   type PetStoryReaction,
   type RakaAmbientDirector,
   type RakaAmbientPose,
@@ -35,6 +37,7 @@ import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
 import type {
   CharacterId,
   HotspotId,
+  PairedInteractionId,
   RecolorSwatch,
 } from '@/types/universe.types';
 
@@ -94,6 +97,7 @@ export type CharacterRigManager = {
   setExpression: (characterId: CharacterId, expressionName: string) => void;
   recolorOutfit: (characterId: CharacterId, swatch: RecolorSwatch | null) => void;
   enterLab: (characterId: CharacterId) => CameraFocusPreset;
+  stagePairedLab: (pairId: PairedInteractionId) => void;
   pauseForPetLab: () => void;
   exitLab: () => void;
   getPetStoryReaction: () => PetStoryReaction;
@@ -176,6 +180,8 @@ export function createCharacterRigManager(
   let lastAmbientClip = '';
   let currentPetStoryReaction: PetStoryReaction = 'duet';
   let throwBallTrack: ThrowBallTrackConfig | null = null;
+  let miloHomeAnchor = new THREE.Vector3(0.62, 0, -0.84);
+  let pairedLabMode = false;
 
   function setLabPropVisible(
     prop: THREE.Group | null,
@@ -394,6 +400,9 @@ export function createCharacterRigManager(
     mountCharacters(payload) {
       labCenterPos = payload.labCenterPos.clone();
       throwBallTrack = payload.throwBallTrack;
+      if (payload.miloHomePos) {
+        miloHomeAnchor = payload.miloHomePos.clone();
+      }
 
       const setupOne = (
         id: CharacterId,
@@ -616,6 +625,7 @@ export function createCharacterRigManager(
     enterLab(characterId) {
       labActive = true;
       rakaAmbientActive = false;
+      pairedLabMode = false;
       currentPetStoryReaction = 'duet';
       const { inactiveId, defaultClip } =
         resolveInactiveCharacterReset(characterId);
@@ -640,9 +650,59 @@ export function createCharacterRigManager(
         : 'raka';
     },
 
+    stagePairedLab(pairId) {
+      labActive = true;
+      rakaAmbientActive = false;
+      pairedLabMode = true;
+      currentPetStoryReaction = 'duet';
+
+      const lila = characters.get('lila');
+      if (lila) {
+        lila.targetPos.copy(lila.homePos);
+        lila.targetRotY = lila.homeRotY;
+        if (lila.currentClipName !== 'Sit_Type') {
+          playClipInternal(lila, 'Sit_Type', 0.25, false);
+        }
+      }
+
+      const raka = characters.get('raka');
+      if (!raka) return;
+
+      if (pairId === 'throw-ball') {
+        raka.targetPos.set(-0.08, 0, -0.45);
+        raka.targetRotY = 0.62;
+      } else {
+        const pose = computePairedHumanPose(
+          miloHomeAnchor,
+          V11_RAKA_MILO_PAIRS[pairId]
+        );
+        raka.targetPos.set(pose.x, pose.y, pose.z);
+        raka.targetRotY = pose.humanYaw;
+      }
+
+      raka.holder.position.copy(raka.targetPos);
+      raka.holder.rotation.y = raka.targetRotY;
+      raka.targetOffsetY = 0;
+
+      const clipMap: Record<PairedInteractionId, string> = {
+        'pet-head': 'Pet_Head',
+        'shake-paw': 'Shake_Paw',
+        'feed-pet': 'Feed_Pet',
+        'throw-ball': 'Throw_Ball',
+      };
+      if (raka.currentAction) {
+        raka.currentAction.stop();
+        raka.currentAction = null;
+      }
+      playClipInternal(raka, clipMap[pairId], 0, false);
+      applySyncedExpression(raka.model, 'Smile_Happy', 0.78);
+      raka.activeExpression = 'Smile_Happy';
+    },
+
     pauseForPetLab() {
       labActive = true;
       rakaAmbientActive = false;
+      pairedLabMode = false;
       currentPetStoryReaction = 'duet';
       const lila = characters.get('lila');
       const raka = characters.get('raka');
@@ -665,6 +725,7 @@ export function createCharacterRigManager(
 
     exitLab() {
       labActive = false;
+      pairedLabMode = false;
       const lila = characters.get('lila');
       const raka = characters.get('raka');
       if (lila) {
@@ -747,7 +808,8 @@ export function createCharacterRigManager(
         ) {
           const sampled = sampleFetchBallFrame(
             throwBallTrack,
-            char.currentAction.time
+            char.currentAction.time,
+            pairedLabMode
           );
           char.fetchBallProp.position.set(...sampled.position);
           char.fetchBallProp.rotation.x = sampled.spinX;

@@ -331,9 +331,12 @@ export async function loadThrowBallTrackConfig(
  */
 export function sampleFetchBallFrame(
   track: ThrowBallTrackConfig,
-  actionTimeSec: number
+  actionTimeSec: number,
+  includePickup = false
 ): SampledFetchBallPose {
-  const maxIndex = track.positions.length - 1;
+  const maxIndex = includePickup
+    ? track.positions.length - 1
+    : Math.min(track.pickupFrame, track.positions.length - 1);
   const rawFrame = Math.max(0, actionTimeSec * track.fps);
   const clamped = Math.min(rawFrame, maxIndex);
   const i0 = Math.floor(clamped);

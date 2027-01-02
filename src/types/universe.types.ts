@@ -6,7 +6,13 @@ export type CharacterId = 'raka' | 'lila';
 
 export type PetId = 'milo' | 'cuking';
 
-export type LabSubjectId = CharacterId | PetId;
+export type PairedInteractionId =
+  | 'pet-head'
+  | 'shake-paw'
+  | 'feed-pet'
+  | 'throw-ball';
+
+export type LabSubjectId = CharacterId | PetId | 'paired';
 
 export type PetSpecies = 'dog' | 'cat';
 

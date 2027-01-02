@@ -3,6 +3,7 @@ import type {
   HotspotAction,
   HotspotId,
   PackEdition,
+  PairedInteractionId,
   PetExpressionPreset,
   PetId,
   PetRosterEntry,
@@ -530,6 +531,48 @@ export const SHOWCASE_PETS: Record<
     defaultClip: 'Sit_Idle',
   },
 };
+
+export const PAIRED_INTERACTIONS: readonly {
+  id: PairedInteractionId;
+  label: string;
+  humanClip: string;
+  petClip: string;
+  durationSec: number;
+  summary: string;
+}[] = [
+  {
+    id: 'pet-head',
+    label: 'Pet Head',
+    humanClip: 'Pet_Head',
+    petClip: 'Receive_Pet',
+    durationSec: 4,
+    summary: 'Raka strokes Milo on the crown with synced head leans.',
+  },
+  {
+    id: 'shake-paw',
+    label: 'Shake Paw',
+    humanClip: 'Shake_Paw',
+    petClip: 'Give_Paw',
+    durationSec: 4,
+    summary: 'Exact Hand.L to PawContact.R handshake at peak frame.',
+  },
+  {
+    id: 'feed-pet',
+    label: 'Feed Pet',
+    humanClip: 'Feed_Pet',
+    petClip: 'Idle → Eat',
+    durationSec: 4,
+    summary: 'Raka slides the food bowl in (f33–47), then Milo eats (f48).',
+  },
+  {
+    id: 'throw-ball',
+    label: 'Throw Ball',
+    humanClip: 'Throw_Ball',
+    petClip: 'Chase_Ball',
+    durationSec: 5,
+    summary: 'Parabolic 3-bounce throw with Milo chasing and catching the ball.',
+  },
+] as const;
 
 export const HOTSPOT_CONFIG: Record<
   HotspotId,
