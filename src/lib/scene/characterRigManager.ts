@@ -241,6 +241,16 @@ export function createCharacterRigManager(
     if (char.fetchBallProp) {
       char.fetchBallProp.visible = clipName === 'Throw_Ball';
     }
+    // AGENTS.md v1.1: toggle self-contained GLB prop visibility explicitly so
+    // embedded Phone_HandL / CoffeeMug_HandL never appear at partial scale during fades.
+    const embeddedPhone = char.model.getObjectByName('Phone_HandL');
+    if (embeddedPhone) {
+      embeddedPhone.visible = clipName === 'Look_Phone';
+    }
+    const embeddedMug = char.model.getObjectByName('CoffeeMug_HandL');
+    if (embeddedMug) {
+      embeddedMug.visible = clipName === 'Sip_Coffee';
+    }
     if (!spec.handMorph) {
       applyPropHandMorph(char.model, null, 0);
     }
@@ -291,8 +301,18 @@ export function createCharacterRigManager(
     }
 
     if (char.currentAction && char.currentAction !== nextAction) {
-      nextAction.play();
-      char.currentAction.crossFadeTo(nextAction, fadeSec, false);
+      const prevWasProp =
+        char.currentClipName === 'Look_Phone' ||
+        char.currentClipName === 'Sip_Coffee';
+      const nextIsProp =
+        clip.name === 'Look_Phone' || clip.name === 'Sip_Coffee';
+      if (prevWasProp || nextIsProp) {
+        char.currentAction.stop();
+        nextAction.play();
+      } else {
+        nextAction.play();
+        char.currentAction.crossFadeTo(nextAction, fadeSec, false);
+      }
     } else {
       nextAction.play();
     }
@@ -467,14 +487,18 @@ export function createCharacterRigManager(
 
         const mixer = new THREE.AnimationMixer(model);
         const clearanceKey = resolveClearanceCharacterKey(id);
+        const hasEmbeddedProps = hasExistingHandProp(model, 'phone');
         const clips = new Map<string, THREE.AnimationClip>();
         for (const rawClip of gltf.animations) {
           const rootClean = sanitizeRootMotionClip(rawClip);
-          const finalClip = applyLookPhoneClearance(
-            rootClean,
-            clearanceKey,
-            payload.phoneClearance
-          );
+          // README v1.1: phone-clearance corrections apply only to clean v1.0 rigs.
+          const finalClip = hasEmbeddedProps
+            ? rootClean
+            : applyLookPhoneClearance(
+                rootClean,
+                clearanceKey,
+                payload.phoneClearance
+              );
           clips.set(finalClip.name, finalClip);
         }
 

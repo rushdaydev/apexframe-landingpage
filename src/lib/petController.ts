@@ -16,6 +16,7 @@ import type {
 export const FOOD_BOWL_GLB_URL = '/models/pets/cozy-food-bowl.glb';
 export const WATER_BOWL_GLB_URL = '/models/pets/cozy-water-bowl.glb';
 export const PET_INTERACTIONS_JSON_URL = '/models/pets/interactions.json';
+export const MILO_EXTRA_CLIPS_URL = '/models/pets/milo-clips.json';
 
 export type BowlTransformProfile = {
   position: [number, number, number];
@@ -240,6 +241,40 @@ function isValidBowlProfile(value: unknown): value is BowlTransformProfile {
     typeof candidate.yaw === 'number' &&
     isTuple3(candidate.scale)
   );
+}
+
+export async function loadMiloExtraClips(
+  url: string = MILO_EXTRA_CLIPS_URL
+): Promise<Result<THREE.AnimationClip[]>> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      return {
+        data: null,
+        error: `Failed to fetch Milo extra clips (${res.status})`,
+      };
+    }
+    const raw: unknown = await res.json();
+    if (!Array.isArray(raw)) {
+      return { data: null, error: 'Invalid milo-clips.json payload' };
+    }
+    const parsed: THREE.AnimationClip[] = [];
+    for (const entry of raw) {
+      if (!entry || typeof entry !== 'object') continue;
+      parsed.push(
+        THREE.AnimationClip.parse(
+          entry as Parameters<typeof THREE.AnimationClip.parse>[0]
+        )
+      );
+    }
+    return { data: parsed, error: null };
+  } catch (err) {
+    return {
+      data: null,
+      error:
+        err instanceof Error ? err.message : 'Unable to load Milo extra clips',
+    };
+  }
 }
 
 export async function loadPetInteractionsConfig(

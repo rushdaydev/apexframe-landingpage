@@ -45,6 +45,7 @@ type PetRigManagerOptions = {
 export type PetMountPayload = {
   miloGltf: GLTF;
   cukingGltf: GLTF;
+  miloExtraClips: readonly THREE.AnimationClip[];
   foodBowlScene: THREE.Object3D;
   waterBowlScene: THREE.Object3D;
   interactions: PetInteractionsConfig;
@@ -136,6 +137,8 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   let duetBeatDurationSec = 3.0;
   let activeDuetBeat = -1;
   let activeStoryReaction: PetStoryReaction = 'duet';
+  let feedDelayTimerSec = 0;
+  let feedEatTriggered = false;
 
   function setBowlVisible(
     bowl: THREE.Group,
@@ -265,7 +268,11 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       if (milo) {
         milo.activeExpression = 'Happy';
         milo.targetRotY = 1.025;
-        playClipInternal(milo, 'Sit_Idle', fadeSec);
+        playClipInternal(
+          milo,
+          milo.clips.has('Receive_Pet') ? 'Receive_Pet' : 'Sit_Idle',
+          fadeSec
+        );
       }
       if (cuking) {
         cuking.activeExpression = 'Curious';
@@ -279,7 +286,11 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       if (milo) {
         milo.activeExpression = 'Happy';
         milo.targetRotY = 0.454;
-        playClipInternal(milo, 'Paw', fadeSec);
+        playClipInternal(
+          milo,
+          milo.clips.has('Give_Paw') ? 'Give_Paw' : 'Paw',
+          fadeSec
+        );
       }
       if (cuking) {
         cuking.activeExpression = 'Happy';
@@ -289,11 +300,15 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       return;
     }
 
-    // feed-pet: Milo eats from his calibrated food bowl while Cuking watches curiously
+    // feed-pet (README step 6): keep Milo in Idle until startFrame (48f = 2.0s)
+    // while Raka pushes the food bowl, then blend smoothly into Eat over 8 frames (0.33s).
+    feedDelayTimerSec = 0;
+    feedEatTriggered = false;
     if (milo) {
       milo.activeExpression = 'Happy';
       milo.targetRotY = 0.229;
-      playClipInternal(milo, 'Eat', fadeSec);
+      playClipInternal(milo, 'Idle', fadeSec);
+      syncPetBowls(milo, 'Eat');
     }
     if (cuking) {
       cuking.activeExpression = 'Curious';
@@ -422,6 +437,12 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         0.24
       );
 
+      for (const extraClip of payload.miloExtraClips) {
+        if (!milo.clips.has(extraClip.name)) {
+          milo.clips.set(extraClip.name, extraClip);
+        }
+      }
+
       pets.set('milo', milo);
       pets.set('cuking', cuking);
 
@@ -500,6 +521,15 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
             activeStoryReaction = storyReaction;
             activeDuetBeat = -1;
             applyStoryGreeting(storyReaction, 0.28);
+          } else if (storyReaction === 'feed-pet' && !feedEatTriggered) {
+            feedDelayTimerSec += dt;
+            if (feedDelayTimerSec >= 2.0) {
+              feedEatTriggered = true;
+              const milo = pets.get('milo');
+              if (milo) {
+                playClipInternal(milo, 'Eat', 8 / 24);
+              }
+            }
           }
         } else {
           if (activeStoryReaction !== 'duet') {

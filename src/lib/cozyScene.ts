@@ -17,6 +17,7 @@ import {
   DEFAULT_PET_INTERACTIONS,
   FOOD_BOWL_GLB_URL,
   isPetSubject,
+  loadMiloExtraClips,
   loadPetInteractionsConfig,
   WATER_BOWL_GLB_URL,
 } from '@/lib/petController';
@@ -338,7 +339,7 @@ export function mountCozyRoomScene(
   const texLoader = new THREE.TextureLoader();
   const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
-  const totalSteps = 20;
+  const totalSteps = 21;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -412,6 +413,10 @@ export function mountCozyRoomScene(
       reportStep('Loading pet feeding profiles...');
       return res.data ?? DEFAULT_PET_INTERACTIONS;
     }),
+    loadMiloExtraClips().then((res) => {
+      reportStep('Loading paired Milo clips...');
+      return res.data ?? [];
+    }),
     loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
       reportStep('Loading hand props...');
       return g;
@@ -453,6 +458,7 @@ export function mountCozyRoomScene(
         foodBowlGltf,
         waterBowlGltf,
         petInteractions,
+        miloExtraClips,
         phoneGltf,
         mugGltf,
         fetchBallGltf,
@@ -642,6 +648,7 @@ export function mountCozyRoomScene(
         petManager.mountPets({
           miloGltf,
           cukingGltf,
+          miloExtraClips,
           foodBowlScene: foodBowlGltf.scene,
           waterBowlScene: waterBowlGltf.scene,
           interactions: petInteractions,
