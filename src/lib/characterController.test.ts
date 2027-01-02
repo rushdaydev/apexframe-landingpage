@@ -10,6 +10,7 @@ import {
   resolveInactiveCharacterReset,
   resolveRakaAmbientBeatIndex,
   restoreOriginalOutfit,
+  sampleRakaAmbientPose,
   sanitizeRootMotionClip,
 } from './characterController';
 
@@ -117,13 +118,33 @@ test('resolveInactiveCharacterReset returns Lila to Sit_Type when switching to R
   });
 });
 
-test('resolveRakaAmbientBeatIndex cycles through Raka cozy room routine', () => {
-  assert.equal(RAKA_AMBIENT_BEATS.length, 5);
-  assert.equal(resolveRakaAmbientBeatIndex(0), 0);
-  assert.equal(resolveRakaAmbientBeatIndex(3.3), 1);
-  assert.equal(resolveRakaAmbientBeatIndex(7.9), 2);
-  assert.equal(resolveRakaAmbientBeatIndex(11.8), 3);
-  assert.equal(resolveRakaAmbientBeatIndex(16.7), 4);
-  // Loops cleanly after full cycle (19.9s)
-  assert.equal(resolveRakaAmbientBeatIndex(20.0), 0);
+test('sampleRakaAmbientPose strolls Raka left and right and turns toward movement', () => {
+  assert.equal(RAKA_AMBIENT_BEATS.length, 8);
+  const home = { x: 0.79, y: 0.032, z: 0.57 };
+  const homeRotY = Math.PI * 0.2;
+
+  const start = sampleRakaAmbientPose(0, home, homeRotY);
+  assert.equal(start.clip, 'Wave');
+  assert.equal(start.x, home.x);
+  assert.equal(start.rotY, homeRotY);
+
+  // Midpoint of center -> left walk (2.8s + 1.1s = 3.9s)
+  const walkingLeft = sampleRakaAmbientPose(3.9, home, homeRotY);
+  assert.equal(walkingLeft.clip, 'Walk');
+  assert.ok(walkingLeft.x < home.x - 0.3);
+  assert.ok(walkingLeft.rotY < 0);
+
+  // Stationary Sip_Coffee on the left (6.0s)
+  const sippingLeft = sampleRakaAmbientPose(6.0, home, homeRotY);
+  assert.equal(sippingLeft.clip, 'Sip_Coffee');
+  assert.ok(Math.abs(sippingLeft.x - (home.x - 0.88)) < 1e-6);
+  assert.equal(sippingLeft.rotY, homeRotY);
+
+  // Walking right (2.8 + 2.2 + 4.2 + 1.3 = 10.5s)
+  const walkingRight = sampleRakaAmbientPose(10.5, home, homeRotY);
+  assert.equal(walkingRight.clip, 'Walk');
+  assert.ok(walkingRight.rotY > 0);
+
+  // Loops cleanly after full cycle (23.4s)
+  assert.equal(resolveRakaAmbientBeatIndex(23.5), 0);
 });

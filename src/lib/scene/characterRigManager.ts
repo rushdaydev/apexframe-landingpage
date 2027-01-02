@@ -10,8 +10,8 @@ import {
   needsLabCenterStaging,
   RAKA_AMBIENT_BEATS,
   resolveInactiveCharacterReset,
-  resolveRakaAmbientBeatIndex,
   restoreOriginalOutfit,
+  sampleRakaAmbientPose,
   sanitizeRootMotionClip,
   type SavedOutfitColors,
 } from '@/lib/characterController';
@@ -90,6 +90,19 @@ export type CharacterRigManager = {
   update: (dt: number, elapsedSec: number) => void;
   dispose: () => void;
 };
+
+function dampAngle(
+  current: number,
+  target: number,
+  lambda: number,
+  dt: number
+): number {
+  const delta = Math.atan2(
+    Math.sin(target - current),
+    Math.cos(target - current)
+  );
+  return current + delta * (1 - Math.exp(-lambda * dt));
+}
 
 function adaptCharacterMaterials(
   root: THREE.Object3D,
@@ -537,6 +550,9 @@ export function createCharacterRigManager(
 
       const char = characters.get(characterId);
       if (char) {
+        if (characterId === 'raka' && char.currentClipName === 'Walk') {
+          playClipInternal(char, 'Idle', 0.26, false);
+        }
         updateStagingForCharacter(characterId, char.currentClipName);
       }
       return char && resolveClipPropSpec(char.currentClipName).usesDeskChair
@@ -571,9 +587,18 @@ export function createCharacterRigManager(
     update(dt, elapsedSec) {
       if (rakaAmbientActive && !labActive && !prefersReducedMotion) {
         rakaAmbientElapsedSec += dt;
-        const nextBeat = resolveRakaAmbientBeatIndex(rakaAmbientElapsedSec);
-        if (nextBeat !== activeRakaAmbientBeat) {
-          applyRakaAmbientBeat(nextBeat, 0.32);
+        const raka = characters.get('raka');
+        if (raka) {
+          const pose = sampleRakaAmbientPose(
+            rakaAmbientElapsedSec,
+            raka.homePos,
+            raka.homeRotY
+          );
+          raka.targetPos.set(pose.x, pose.y, pose.z);
+          raka.targetRotY = pose.rotY;
+          if (pose.beatIndex !== activeRakaAmbientBeat) {
+            applyRakaAmbientBeat(pose.beatIndex, 0.3);
+          }
         }
       }
 
@@ -599,7 +624,7 @@ export function createCharacterRigManager(
           lambda,
           dt
         );
-        char.holder.rotation.y = THREE.MathUtils.damp(
+        char.holder.rotation.y = dampAngle(
           char.holder.rotation.y,
           char.targetRotY,
           lambda,

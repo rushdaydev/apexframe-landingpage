@@ -188,24 +188,53 @@ export const DEFAULT_CHARACTER_CLIPS: Record<CharacterId, string> = {
   lila: 'Sit_Type',
 };
 
+export type RakaWaypointId = 'center' | 'left' | 'right';
+
 export type RakaAmbientBeat = {
   durationSec: number;
   clip: string;
   expression: string;
   expressionWeight: number;
+  from: RakaWaypointId;
+  to: RakaWaypointId;
+};
+
+export type RakaAmbientPose = {
+  beatIndex: number;
+  clip: string;
+  expression: string;
+  expressionWeight: number;
+  x: number;
+  y: number;
+  z: number;
+  rotY: number;
+};
+
+/**
+ * Offsets relative to Raka's home spot on the open front rug so he strolls
+ * comfortably left and right without clipping into Lila's chair, the fishbowl
+ * stool, or Milo & Cuking in the pet corner.
+ */
+const RAKA_WAYPOINT_OFFSETS: Record<RakaWaypointId, [number, number]> = {
+  center: [0, 0],
+  left: [-0.88, 0.06],
+  right: [0.18, -0.12],
 };
 
 /**
  * Cozy ambient life routine for Raka when resting in the studio room outside
- * of Live Rig Lab so he welcomes visitors, sips coffee, looks around, and
- * checks his phone instead of standing still in Idle.
+ * of Live Rig Lab: greets visitors, strolls left to sip coffee, strolls right
+ * to look around & check his phone, then strolls back to center.
  */
 export const RAKA_AMBIENT_BEATS: readonly RakaAmbientBeat[] = [
-  { durationSec: 3.2, clip: 'Wave', expression: 'Smile_Happy', expressionWeight: 0.7 },
-  { durationSec: 4.5, clip: 'Sip_Coffee', expression: 'Smile_Happy', expressionWeight: 0.5 },
-  { durationSec: 3.8, clip: 'LookAround', expression: 'Smile_Happy', expressionWeight: 0.45 },
-  { durationSec: 4.8, clip: 'Look_Phone', expression: 'Smirk', expressionWeight: 0.45 },
-  { durationSec: 3.6, clip: 'Idle', expression: 'Smile_Happy', expressionWeight: 0.55 },
+  { durationSec: 2.8, clip: 'Wave', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'center', to: 'center' },
+  { durationSec: 2.2, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'center', to: 'left' },
+  { durationSec: 4.2, clip: 'Sip_Coffee', expression: 'Smile_Happy', expressionWeight: 0.5, from: 'left', to: 'left' },
+  { durationSec: 2.6, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'left', to: 'right' },
+  { durationSec: 3.2, clip: 'LookAround', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'right', to: 'right' },
+  { durationSec: 4.2, clip: 'Look_Phone', expression: 'Smirk', expressionWeight: 0.45, from: 'right', to: 'right' },
+  { durationSec: 1.6, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'right', to: 'center' },
+  { durationSec: 2.6, clip: 'Idle', expression: 'Smile_Happy', expressionWeight: 0.55, from: 'center', to: 'center' },
 ];
 
 export function resolveRakaAmbientBeatIndex(elapsedSec: number): number {
@@ -222,6 +251,50 @@ export function resolveRakaAmbientBeatIndex(elapsedSec: number): number {
     t -= RAKA_AMBIENT_BEATS[i].durationSec;
   }
   return 0;
+}
+
+export function sampleRakaAmbientPose(
+  elapsedSec: number,
+  homePos: { x: number; y: number; z: number },
+  homeRotY: number
+): RakaAmbientPose {
+  const totalDuration = RAKA_AMBIENT_BEATS.reduce(
+    (sum, beat) => sum + beat.durationSec,
+    0
+  );
+  let t =
+    totalDuration > 0
+      ? ((elapsedSec % totalDuration) + totalDuration) % totalDuration
+      : 0;
+  let beatIndex = 0;
+  for (let i = 0; i < RAKA_AMBIENT_BEATS.length; i += 1) {
+    if (t < RAKA_AMBIENT_BEATS[i].durationSec) {
+      beatIndex = i;
+      break;
+    }
+    t -= RAKA_AMBIENT_BEATS[i].durationSec;
+  }
+
+  const beat = RAKA_AMBIENT_BEATS[beatIndex] ?? RAKA_AMBIENT_BEATS[0];
+  const progress =
+    beat.durationSec > 0 ? Math.max(0, Math.min(1, t / beat.durationSec)) : 0;
+
+  const [fx, fz] = RAKA_WAYPOINT_OFFSETS[beat.from];
+  const [tx, tz] = RAKA_WAYPOINT_OFFSETS[beat.to];
+  const dx = tx - fx;
+  const dz = tz - fz;
+  const isMoving = Math.hypot(dx, dz) > 1e-4;
+
+  return {
+    beatIndex,
+    clip: beat.clip,
+    expression: beat.expression,
+    expressionWeight: beat.expressionWeight,
+    x: homePos.x + fx + dx * progress,
+    y: homePos.y,
+    z: homePos.z + fz + dz * progress,
+    rotY: isMoving ? Math.atan2(dx, dz) : homeRotY,
+  };
 }
 
 /**
