@@ -284,20 +284,24 @@ export const EVERYDAY_ANIMATIONS = [
   'Look_Phone',
   'Sip_Coffee',
   'Sit_Type',
+  'Pet_Head',
+  'Shake_Paw',
+  'Throw_Ball',
+  'Feed_Pet',
 ] as const;
 
 export const FEATURED_LAB_ANIMATIONS = [
   'Idle',
   'Wave',
-  'Explain',
+  'Pet_Head',
+  'Shake_Paw',
+  'Feed_Pet',
+  'Throw_Ball',
   'Sip_Coffee',
   'Sit_Idle',
   'Sit_Type',
   'Look_Phone',
-  'Jump',
   'Celebrate',
-  'Talk',
-  'Think',
   'Sleep_LieDown',
 ] as const;
 

@@ -230,7 +230,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
               className="font-display text-xl font-bold sm:text-[1.75rem]"
             >
               {volume === 'vol1'
-                ? '24 Characters, 1 Rig & 39 Animations'
+                ? '24 Characters, 1 Rig & 43 Animations'
                 : '8 Companion Pets, 42 Joints & 35 Unique Clips'}
             </DialogTitle>
             <DialogDescription
@@ -279,7 +279,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
                     value="clips"
                     className="min-h-9 flex-none shrink-0 cursor-pointer whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold sm:min-h-10 sm:px-3"
                   >
-                    39 Clips
+                    43 Clips
                   </TabsTrigger>
                 </>
               ) : (
@@ -589,7 +589,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
                   <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-display text-sm font-bold text-foreground">
-                        26 Everyday &amp; Drama Clips
+                        30 Everyday &amp; Pet Interaction Clips
                       </span>
                       <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
                         All 24 Characters
@@ -767,7 +767,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
           </span>
           <span className="font-mono text-[11px] font-bold text-foreground">
             {volume === 'vol1'
-              ? '24 Cast · 39 Clips · 18 Morphs'
+              ? '24 Cast · 43 Clips · 18 Morphs'
               : '8 Pets · 35 Unique Clips · 11 Morphs'}
           </span>
         </div>

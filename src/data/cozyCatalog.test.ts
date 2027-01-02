@@ -85,9 +85,9 @@ test('PET_ROSTER contains all 8 companion pets (4 dogs + 4 cats) with Milo as fr
 });
 
 test('animation and morph inventories match Vol. 01 and Vol. 02 technical specs', () => {
-  assert.equal(EVERYDAY_ANIMATIONS.length, 26);
+  assert.equal(EVERYDAY_ANIMATIONS.length, 30);
   assert.equal(JOB_ANIMATIONS.length, 13);
-  assert.equal(EVERYDAY_ANIMATIONS.length + JOB_ANIMATIONS.length, 39);
+  assert.equal(EVERYDAY_ANIMATIONS.length + JOB_ANIMATIONS.length, 43);
   assert.equal(FACIAL_EXPRESSIONS.length, 12);
   assert.equal(HAND_MORPHS.length, 6);
   assert.ok(SWEATER_SWATCHES.length >= 6);

@@ -188,14 +188,25 @@ export const DEFAULT_CHARACTER_CLIPS: Record<CharacterId, string> = {
   lila: 'Sit_Type',
 };
 
-export type RakaWaypointId = 'center' | 'nearPets' | 'nearLila' | 'left';
+export type RakaWaypointId =
+  | 'center'
+  | 'petHead'
+  | 'shakePaw'
+  | 'feedPet'
+  | 'nearLila'
+  | 'left';
 
-export type PetStoryReaction = 'duet' | 'greet-look' | 'greet-cheer';
+export type PetStoryReaction =
+  | 'duet'
+  | 'pet-head'
+  | 'shake-paw'
+  | 'feed-pet';
 
 export type RakaActivityId =
   | 'wave-guest'
-  | 'greet-pets'
-  | 'cheer-pets'
+  | 'pet-head'
+  | 'shake-paw'
+  | 'feed-pet'
   | 'chat-lila'
   | 'sip-coffee'
   | 'check-phone'
@@ -209,7 +220,7 @@ export type RakaAmbientActivity = {
   expressionWeight: number;
   minDurationSec: number;
   maxDurationSec: number;
-  facing: 'camera' | 'pets' | 'lila';
+  facing: 'camera' | 'pet-head' | 'shake-paw' | 'feed-pet' | 'lila';
   lilaClip: 'Sit_Type' | 'Sit_Talk';
   lilaExpressionWeight: number;
   petReaction: PetStoryReaction;
@@ -231,13 +242,15 @@ export type RakaAmbientPose = {
 };
 
 /**
- * Offsets relative to Raka's home spot on the open front rug so he strolls
- * comfortably to visit Milo & Cuking, chat with Lila at her desk, and sip
- * coffee on the left rug without clipping into any furniture or pets.
+ * Offsets relative to Raka's home spot (0.79, 0.032, 0.57) calibrated from
+ * Cozy Character v1.1 interactions.json so Raka's Hand.L aligns directly with
+ * Milo's head (Pet_Head), right paw (Shake_Paw), and food bowl (Feed_Pet).
  */
 const RAKA_WAYPOINT_OFFSETS: Record<RakaWaypointId, [number, number]> = {
   center: [0, 0],
-  nearPets: [-0.02, -0.72],
+  petHead: [-0.26, -0.92],
+  shakePaw: [-0.23, -0.75],
+  feedPet: [-0.21, -0.65],
   nearLila: [-0.68, -0.68],
   left: [-0.86, 0.04],
 };
@@ -245,10 +258,9 @@ const RAKA_WAYPOINT_OFFSETS: Record<RakaWaypointId, [number, number]> = {
 const RAKA_WALK_SPEED_MPS = 0.44;
 
 /**
- * Dynamic pool of cozy room activities for Raka. The director picks activities
- * non-deterministically (never repeating the same activity back-to-back) and
- * computes walk durations from real waypoint distance so the room feels alive
- * and unpredictable.
+ * Dynamic pool of cozy room activities for Raka. Includes real v1.1 paired
+ * pet interactions (Pet_Head, Shake_Paw, Feed_Pet) alongside chatting with
+ * Lila, sipping coffee, checking his phone, and greeting visitors.
  */
 export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
   {
@@ -265,30 +277,43 @@ export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
     petReaction: 'duet',
   },
   {
-    id: 'greet-pets',
-    waypoint: 'nearPets',
-    clips: ['Talk', 'Wave', 'Explain'],
+    id: 'pet-head',
+    waypoint: 'petHead',
+    clips: ['Pet_Head'],
     expression: 'Smile_Happy',
-    expressionWeight: 0.7,
-    minDurationSec: 3.0,
+    expressionWeight: 0.8,
+    minDurationSec: 3.8,
     maxDurationSec: 4.4,
-    facing: 'pets',
+    facing: 'pet-head',
     lilaClip: 'Sit_Type',
     lilaExpressionWeight: 0.45,
-    petReaction: 'greet-look',
+    petReaction: 'pet-head',
   },
   {
-    id: 'cheer-pets',
-    waypoint: 'nearPets',
-    clips: ['Nod', 'Celebrate'],
+    id: 'shake-paw',
+    waypoint: 'shakePaw',
+    clips: ['Shake_Paw'],
     expression: 'Laugh_Big',
-    expressionWeight: 0.65,
-    minDurationSec: 2.4,
-    maxDurationSec: 3.6,
-    facing: 'pets',
+    expressionWeight: 0.7,
+    minDurationSec: 3.8,
+    maxDurationSec: 4.4,
+    facing: 'shake-paw',
     lilaClip: 'Sit_Type',
     lilaExpressionWeight: 0.45,
-    petReaction: 'greet-cheer',
+    petReaction: 'shake-paw',
+  },
+  {
+    id: 'feed-pet',
+    waypoint: 'feedPet',
+    clips: ['Feed_Pet'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.75,
+    minDurationSec: 4.0,
+    maxDurationSec: 4.8,
+    facing: 'feed-pet',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'feed-pet',
   },
   {
     id: 'chat-lila',
@@ -348,7 +373,9 @@ function resolveStationaryFacing(
   facing: RakaAmbientActivity['facing'],
   homeRotY: number
 ): number {
-  if (facing === 'pets') return Math.PI;
+  if (facing === 'pet-head') return 1.95;
+  if (facing === 'shake-paw') return 1.85;
+  if (facing === 'feed-pet') return 1.8;
   if (facing === 'lila') return -1.96;
   return homeRotY;
 }

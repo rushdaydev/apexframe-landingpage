@@ -256,28 +256,49 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   }
 
   function applyStoryGreeting(
-    reaction: 'greet-look' | 'greet-cheer',
+    reaction: Exclude<PetStoryReaction, 'duet'>,
     fadeSec = 0.28
   ) {
     const milo = pets.get('milo');
     const cuking = pets.get('cuking');
+    if (reaction === 'pet-head') {
+      if (milo) {
+        milo.activeExpression = 'Happy';
+        milo.targetRotY = 1.025;
+        playClipInternal(milo, 'Sit_Idle', fadeSec);
+      }
+      if (cuking) {
+        cuking.activeExpression = 'Curious';
+        cuking.targetRotY = cuking.greetRotY;
+        playClipInternal(cuking, 'Look_Up', fadeSec);
+      }
+      return;
+    }
+
+    if (reaction === 'shake-paw') {
+      if (milo) {
+        milo.activeExpression = 'Happy';
+        milo.targetRotY = 0.454;
+        playClipInternal(milo, 'Paw', fadeSec);
+      }
+      if (cuking) {
+        cuking.activeExpression = 'Happy';
+        cuking.targetRotY = cuking.greetRotY;
+        playClipInternal(cuking, 'Meow', fadeSec);
+      }
+      return;
+    }
+
+    // feed-pet: Milo eats from his calibrated food bowl while Cuking watches curiously
     if (milo) {
-      milo.activeExpression = reaction === 'greet-look' ? 'Curious' : 'Happy';
-      milo.targetRotY = milo.greetRotY;
-      playClipInternal(
-        milo,
-        reaction === 'greet-look' ? 'Look_Up' : 'Bark',
-        fadeSec
-      );
+      milo.activeExpression = 'Happy';
+      milo.targetRotY = 0.229;
+      playClipInternal(milo, 'Eat', fadeSec);
     }
     if (cuking) {
-      cuking.activeExpression = reaction === 'greet-look' ? 'Curious' : 'Happy';
+      cuking.activeExpression = 'Curious';
       cuking.targetRotY = cuking.greetRotY;
-      playClipInternal(
-        cuking,
-        reaction === 'greet-look' ? 'Look_Up' : 'Meow',
-        fadeSec
-      );
+      playClipInternal(cuking, 'Look_Up', fadeSec);
     }
   }
 
