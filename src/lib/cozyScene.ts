@@ -58,6 +58,8 @@ import type {
 export { getResponsivePreset, type CameraFocusPreset, type HoverTooltipState };
 
 export type CozySceneCallbacks = {
+  skipIntroSweep?: boolean;
+  deferDioramaReveal?: boolean;
   onProgress?: (progress01: number, label: string) => void;
   onHoverChange?: (hover: HoverTooltipState | null) => void;
   onHoverTargetEnter?: (targetId: HoverTargetId) => void;
@@ -69,6 +71,7 @@ export type CozySceneCallbacks = {
 export type CozySceneApi = {
   setMood: (mood: ThemeMood) => void;
   focusCamera: (preset: CameraFocusPreset) => void;
+  playDioramaReveal: () => void;
   playCharacterClip: (subjectId: LabSubjectId, clipName: string) => void;
   setCharacterExpression: (
     subjectId: LabSubjectId,
@@ -84,6 +87,13 @@ export type CozySceneApi = {
   triggerCoffeeSteamBurst: () => void;
   dispose: () => void;
 };
+
+const SIGN_WAVE_ORDER: readonly HoverTargetId[] = [
+  'Sign_Packs',
+  'Sign_Cast',
+  'Sign_Free',
+  'Sign_Studio',
+] as const;
 
 const STAGE_ASSETS = {
   stageGlb: '/models/stage/cozy-room-stage.glb',
@@ -159,8 +169,9 @@ export function mountCozyRoomScene(
 
   const camera = new THREE.PerspectiveCamera(32, initialAspect, 0.1, 180);
   const initialOverview = getResponsivePreset('overview', initialAspect);
+  const skipIntro = Boolean(callbacks.skipIntroSweep) || prefersReducedMotion;
   camera.position.set(
-    ...(prefersReducedMotion ? initialOverview.pos : INTRO_START_POS)
+    ...(skipIntro ? initialOverview.pos : INTRO_START_POS)
   );
 
   const renderer = new THREE.WebGLRenderer({
@@ -270,6 +281,16 @@ export function mountCozyRoomScene(
   let lastNow = performance.now();
   let elapsedSec = 0;
   let activeCameraTween: gsap.core.Timeline | null = null;
+  let activeRevealTimeline: gsap.core.Timeline | null = null;
+  let revealPlayed = false;
+  const revealTargets = new Map<
+    HoverTargetId,
+    { node: THREE.Object3D; restScale: THREE.Vector3 }
+  >();
+  const shouldDeferReveal =
+    Boolean(callbacks.deferDioramaReveal) &&
+    !prefersReducedMotion &&
+    !isSoftwareGl;
 
   const stopCameraTween = () => {
     if (activeCameraTween) {
@@ -599,6 +620,14 @@ export function mountCozyRoomScene(
                 )
               );
             }
+
+            // Keep all baked-shadow props at full rest scale (never scale 0 -> zero dark AO holes!)
+            if (shouldDeferReveal && SIGN_WAVE_ORDER.includes(hoverId)) {
+              revealTargets.set(hoverId, {
+                node,
+                restScale: node.scale.clone(),
+              });
+            }
             return;
           }
 
@@ -670,8 +699,23 @@ export function mountCozyRoomScene(
         await yieldToMain();
         if (disposed) return;
 
+        if (shouldDeferReveal) {
+          const ov = getResponsivePreset('overview', camera.aspect);
+          const targetVec = new THREE.Vector3(...ov.target);
+          const posVec = new THREE.Vector3(...ov.pos);
+          const offset = posVec.clone().sub(targetVec).multiplyScalar(1.09);
+          camera.position.copy(targetVec.clone().add(offset));
+          camera.position.y += 0.25;
+          controls.update();
+        }
+
         if (!isSoftwareGl) {
-          renderer.compile(scene, camera);
+          if (typeof renderer.compileAsync === 'function') {
+            await renderer.compileAsync(scene, camera);
+            if (disposed) return;
+          } else {
+            renderer.compile(scene, camera);
+          }
         }
         lastNow = performance.now();
         renderOnce();
@@ -692,9 +736,19 @@ export function mountCozyRoomScene(
           }
         });
 
-        if (!prefersReducedMotion) {
+        if (!skipIntro) {
           const overview = getResponsivePreset('overview', camera.aspect);
           animateCameraTo(overview.pos, overview.target, 1.35);
+        }
+
+        if (shouldDeferReveal) {
+          const ov = getResponsivePreset('overview', camera.aspect);
+          const targetVec = new THREE.Vector3(...ov.target);
+          const posVec = new THREE.Vector3(...ov.pos);
+          const offset = posVec.clone().sub(targetVec).multiplyScalar(1.09);
+          camera.position.copy(targetVec.clone().add(offset));
+          camera.position.y += 0.25;
+          controls.update();
         }
 
         if (!isSoftwareGl) {
@@ -726,6 +780,57 @@ export function mountCozyRoomScene(
     focusCamera(preset: CameraFocusPreset) {
       const cfg = getResponsivePreset(preset, camera.aspect);
       animateCameraTo(cfg.pos, cfg.target, 0.95);
+    },
+
+    playDioramaReveal() {
+      if (disposed || revealPlayed) return;
+      revealPlayed = true;
+      activeRevealTimeline?.kill();
+      const tl = gsap.timeline();
+
+      // Snappy diorama spring-in (keeps room + characters + pets 100% grounded, zero black AO holes)
+      const ov = getResponsivePreset('overview', camera.aspect);
+      tl.to(
+        camera.position,
+        {
+          x: ov.pos[0],
+          y: ov.pos[1],
+          z: ov.pos[2],
+          duration: 0.65,
+          ease: 'back.out(1.25)',
+        },
+        0
+      );
+
+      // Celebratory top-to-bottom wave bounce on the 4 wooden signposts (1 -> 1.16 -> 1)
+      SIGN_WAVE_ORDER.forEach((id, idx) => {
+        const entry = revealTargets.get(id);
+        if (!entry) return;
+        const startAt = 0.22 + idx * 0.065;
+        tl.to(
+          entry.node.scale,
+          {
+            x: entry.restScale.x * 1.16,
+            y: entry.restScale.y * 1.16,
+            z: entry.restScale.z * 1.16,
+            duration: 0.18,
+            ease: 'power2.out',
+          },
+          startAt
+        ).to(
+          entry.node.scale,
+          {
+            x: entry.restScale.x,
+            y: entry.restScale.y,
+            z: entry.restScale.z,
+            duration: 0.28,
+            ease: 'back.out(2.0)',
+          },
+          startAt + 0.18
+        );
+      });
+
+      activeRevealTimeline = tl;
     },
 
     playCharacterClip(subjectId: LabSubjectId, clipName: string) {
@@ -810,6 +915,8 @@ export function mountCozyRoomScene(
     dispose() {
       disposed = true;
       stopCameraTween();
+      activeRevealTimeline?.kill();
+      activeRevealTimeline = null;
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', stopCameraTween);

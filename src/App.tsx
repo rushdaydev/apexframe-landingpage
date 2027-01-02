@@ -1,10 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { CharacterLabDrawer } from '@/components/universe/CharacterLabDrawer';
-import { PreloaderOverlay } from '@/components/universe/PreloaderOverlay';
+import {
+  EntryScreen,
+  type EntryPhase,
+} from '@/components/universe/EntryScreen';
 import { QuickDock } from '@/components/universe/QuickDock';
 import { RoomViewport } from '@/components/universe/RoomViewport';
 import { TopBarControls } from '@/components/universe/TopBarControls';
 import { resolveHotspotAction } from '@/data/cozyCatalog';
+
+const CharacterLabDrawer = lazy(() =>
+  import('@/components/universe/CharacterLabDrawer').then((m) => ({
+    default: m.CharacterLabDrawer,
+  }))
+);
 
 const CastAndRigModal = lazy(() =>
   import('@/components/universe/CastAndRigModal').then((m) => ({
@@ -65,16 +73,42 @@ export default function App() {
   const [mood, setMood] = useState<ThemeMood>('day');
   const [soundEnabled, setSoundEnabled] = useState(false);
 
+  const [entryPhase, setEntryPhase] = useState<EntryPhase>('idle');
+  const [shouldHydrate3D, setShouldHydrate3D] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [loadProgress, setLoadProgress] = useState(0.05);
   const [loadLabel, setLoadLabel] = useState('Opening studio room...');
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const latestMoodRef = useRef<ThemeMood>('day');
+  latestMoodRef.current = mood;
+  const pendingLabSubjectRef = useRef<LabSubjectId | null>(null);
+
+  const handleEnterStudio = useCallback((withSound: boolean) => {
+    setEntryPhase('loading');
+    setShouldHydrate3D(true);
+    if (withSound && audioRef.current) {
+      const next = audioRef.current.toggle();
+      setSoundEnabled(next);
+      audioRef.current.playChime('open');
+    }
+  }, []);
+
+  const handleRevealDiorama = useCallback(() => {
+    sceneApiRef.current?.playDioramaReveal();
+  }, []);
+
+  const handleRevealComplete = useCallback(() => {
+    sceneApiRef.current?.playDioramaReveal();
+    setEntryPhase('done');
+  }, []);
 
   const [hoverTooltip, setHoverTooltip] = useState<HoverTooltipState | null>(null);
   const [activeModal, setActiveModal] = useState<ModalId | null>(null);
   const [packsHighlight, setPacksHighlight] = useState<'vol1' | 'vol2'>('vol1');
 
   const [labOpen, setLabOpen] = useState(false);
+  const [labMounted, setLabMounted] = useState(false);
   const [activeSubject, setActiveSubject] = useState<LabSubjectId>('raka');
   const [activePair, setActivePair] = useState<PairedInteractionId>('pet-head');
   const [subjectClips, setSubjectClips] = useState<
@@ -112,9 +146,23 @@ export default function App() {
 
   const handleSceneReadyApi = useCallback((api: CozySceneApi | null) => {
     sceneApiRef.current = api;
+    if (api && latestMoodRef.current === 'night') {
+      api.setMood('night');
+    }
+  }, []);
+
+  const handleSceneReady = useCallback(() => {
+    setSceneReady(true);
+    setEntryPhase((prev) => (prev === 'done' ? 'done' : 'revealing'));
+    if (pendingLabSubjectRef.current) {
+      const subject = pendingLabSubjectRef.current;
+      pendingLabSubjectRef.current = null;
+      sceneApiRef.current?.enterCharacterLab(subject);
+    }
   }, []);
 
   const handleToggleMood = useCallback(() => {
+    setShouldHydrate3D(true);
     audioRef.current?.playChime('mood');
     setMood((prev) => (prev === 'day' ? 'night' : 'day'));
   }, []);
@@ -125,8 +173,10 @@ export default function App() {
   }, []);
 
   const handleResetView = useCallback(() => {
+    setShouldHydrate3D(true);
     audioRef.current?.playChime('click');
     if (labOpen) {
+      pendingLabSubjectRef.current = null;
       setLabOpen(false);
       setSubjectClips({ ...INITIAL_SUBJECT_CLIPS });
       sceneApiRef.current?.exitCharacterLab();
@@ -160,18 +210,25 @@ export default function App() {
 
   const handleOpenLabFor = useCallback(
     (subjectId: LabSubjectId) => {
+      setShouldHydrate3D(true);
       audioRef.current?.playChime('open');
       resetInactiveForSubject(subjectId);
       setActiveModal(null);
       setActiveSubject(subjectId);
+      setLabMounted(true);
       setLabOpen(true);
-      sceneApiRef.current?.enterCharacterLab(subjectId);
+      if (sceneReady && sceneApiRef.current) {
+        sceneApiRef.current.enterCharacterLab(subjectId);
+      } else {
+        pendingLabSubjectRef.current = subjectId;
+      }
     },
-    [resetInactiveForSubject]
+    [resetInactiveForSubject, sceneReady]
   );
 
   const handleCloseLab = useCallback(() => {
     audioRef.current?.playChime('click');
+    pendingLabSubjectRef.current = null;
     setLabOpen(false);
     setSubjectClips({ ...INITIAL_SUBJECT_CLIPS });
     sceneApiRef.current?.exitCharacterLab();
@@ -299,6 +356,7 @@ export default function App() {
   return (
     <main className="relative h-full w-full overflow-hidden">
       <RoomViewport
+        shouldHydrate3D={shouldHydrate3D}
         hoverTooltip={hoverTooltip}
         onSceneReadyApi={handleSceneReadyApi}
         onProgress={(p, label) => {
@@ -308,7 +366,7 @@ export default function App() {
         onHoverChange={handleHoverChange}
         onHoverTargetEnter={handleHoverTargetEnter}
         onHotspotClick={handleHotspotClick}
-        onReady={() => setSceneReady(true)}
+        onReady={handleSceneReady}
         onError={(msg) => setLoadError(msg)}
       />
 
@@ -327,28 +385,32 @@ export default function App() {
         onToggleLab={handleToggleLab}
       />
 
-      <CharacterLabDrawer
-        open={labOpen}
-        activeCharacter={activeSubject}
-        activePair={activePair}
-        activeClip={
-          activeSubject === 'paired' ? 'Pet_Head' : subjectClips[activeSubject]
-        }
-        activeExpression={
-          activeSubject === 'paired'
-            ? 'Smile_Happy'
-            : subjectExpressions[activeSubject]
-        }
-        activeSwatchId={activeSwatchId}
-        onClose={handleCloseLab}
-        onSelectCharacter={handleSelectLabSubject}
-        onSelectPair={handleSelectPair}
-        onSelectClip={handleSelectClip}
-        onSelectExpression={handleSelectExpression}
-        onSelectSwatch={handleSelectSwatch}
-      />
-
       <Suspense fallback={null}>
+        {labMounted ? (
+          <CharacterLabDrawer
+            open={labOpen}
+            activeCharacter={activeSubject}
+            activePair={activePair}
+            activeClip={
+              activeSubject === 'paired'
+                ? 'Pet_Head'
+                : subjectClips[activeSubject]
+            }
+            activeExpression={
+              activeSubject === 'paired'
+                ? 'Smile_Happy'
+                : subjectExpressions[activeSubject]
+            }
+            activeSwatchId={activeSwatchId}
+            onClose={handleCloseLab}
+            onSelectCharacter={handleSelectLabSubject}
+            onSelectPair={handleSelectPair}
+            onSelectClip={handleSelectClip}
+            onSelectExpression={handleSelectExpression}
+            onSelectSwatch={handleSelectSwatch}
+          />
+        ) : null}
+
         <PacksModal
           open={activeModal === 'packs'}
           highlightVolume={packsHighlight}
@@ -372,11 +434,14 @@ export default function App() {
         />
       </Suspense>
 
-      <PreloaderOverlay
-        visible={!sceneReady}
+      <EntryScreen
+        phase={entryPhase}
         progress={loadProgress}
         statusLabel={loadLabel}
         errorMessage={loadError}
+        onEnter={handleEnterStudio}
+        onRevealDiorama={handleRevealDiorama}
+        onRevealComplete={handleRevealComplete}
       />
     </main>
   );
