@@ -219,14 +219,22 @@ export function createCharacterRigManager(
 
   function syncCharacterProps(char: ManagedCharacter, clipName: string) {
     const spec = resolveClipPropSpec(clipName);
-    setLabPropVisible(char.stoolProp, spec.floorProp === 'stool');
-    setLabPropVisible(char.futonProp, spec.floorProp === 'futon');
+    const keepLilaOnDeskChair =
+      !labActive && char.id === 'lila' && clipName === 'Sit_Talk';
+    setLabPropVisible(
+      char.stoolProp,
+      !keepLilaOnDeskChair && spec.floorProp === 'stool'
+    );
+    setLabPropVisible(
+      char.futonProp,
+      !keepLilaOnDeskChair && spec.floorProp === 'futon'
+    );
     setLabPropVisible(char.phoneProp, spec.handProp === 'phone', true);
     setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee', true);
     if (!spec.handMorph) {
       applyPropHandMorph(char.model, null, 0);
     }
-    char.shadowDisc.visible = spec.floorProp === 'none';
+    char.shadowDisc.visible = keepLilaOnDeskChair || spec.floorProp === 'none';
   }
 
   function applyAmbientPose(pose: RakaAmbientPose, fadeSec = 0.3) {
@@ -281,7 +289,11 @@ export function createCharacterRigManager(
 
     char.currentAction = nextAction;
     char.currentClipName = clip.name;
-    char.targetOffsetY = computeClipGroundOffsetY(clip.name);
+    const keepLilaOnDeskChair =
+      !labActive && char.id === 'lila' && clip.name === 'Sit_Talk';
+    char.targetOffsetY = keepLilaOnDeskChair
+      ? computeClipGroundOffsetY('Sit_Type')
+      : computeClipGroundOffsetY(clip.name);
     syncCharacterProps(char, clip.name);
 
     if (loopOnce && onFinishedReturnTo) {
