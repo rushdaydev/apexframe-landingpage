@@ -78,7 +78,7 @@ export const UNIVERSE_VOLUMES: readonly UniverseVolume[] = [
     ],
     gumroadUrl: STUDIO_LINKS.gumroadUrl,
     itchUrl: STUDIO_LINKS.itchUrl,
-    previewImage: '/images/cozy-room-day.png',
+    previewImage: '/images/cozy-room-day.webp',
   },
   {
     id: 'cozy-and-pets',
@@ -97,7 +97,7 @@ export const UNIVERSE_VOLUMES: readonly UniverseVolume[] = [
     ],
     gumroadUrl: STUDIO_LINKS.petsGumroadUrl,
     itchUrl: STUDIO_LINKS.petsItchUrl,
-    previewImage: '/images/cozy-pets-cover.png',
+    previewImage: '/images/cozy-pets-cover.webp',
   },
 ];
 

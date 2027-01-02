@@ -20,19 +20,11 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { CastSpecClipsTab } from '@/components/universe/CastSpecClipsTab';
 import {
   CHARACTER_ROSTER,
   ENGINE_BADGES,
-  EVERYDAY_ANIMATIONS,
-  FACIAL_EXPRESSIONS,
-  HAND_MORPHS,
-  JOB_ANIMATIONS,
-  PET_CAT_ANIMATIONS,
-  PET_DOG_ANIMATIONS,
-  PET_EXPRESSION_PRESETS,
-  PET_MORPH_TARGETS,
   PET_ROSTER,
-  PET_SHARED_ANIMATIONS,
   PET_SOCKET_BONES,
   SOCKET_BONES,
   THREEJS_PETS_QUICKSTART_SNIPPET,
@@ -584,176 +576,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
 
             {/* Clips & Morphs Tab */}
             <TabsContent value="clips" className="mt-0 space-y-4 text-xs">
-              {volume === 'vol1' ? (
-                <>
-                  <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-bold text-foreground">
-                        30 Everyday &amp; Pet Interaction Clips
-                      </span>
-                      <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
-                        All 24 Characters
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {EVERYDAY_ANIMATIONS.map((clip) => (
-                        <span
-                          key={clip}
-                          className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                        >
-                          {clip}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-bold text-foreground">
-                        13 Looping 4s Occupation Clips
-                      </span>
-                      <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
-                        14 Workplace Roles
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {JOB_ANIMATIONS.map((clip) => (
-                        <span
-                          key={clip}
-                          className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                        >
-                          {clip}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="font-display text-sm font-bold text-foreground">
-                        12 Synced Facial Expressions
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {FACIAL_EXPRESSIONS.map((m) => (
-                          <span
-                            key={m}
-                            className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                          >
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="font-display text-sm font-bold text-foreground">
-                        6 Hand Pose Morphs (+ Pack_Off)
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {HAND_MORPHS.map((m) => (
-                          <span
-                            key={m}
-                            className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                          >
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-bold text-foreground">
-                        25 Shared Pet Clips
-                      </span>
-                      <span className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground">
-                        All 8 Pets
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {PET_SHARED_ANIMATIONS.map((clip) => (
-                        <span
-                          key={clip}
-                          className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                        >
-                          {clip}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="font-display text-sm font-bold text-foreground">
-                        5 Dog-Specific Clips
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {PET_DOG_ANIMATIONS.map((clip) => (
-                          <span
-                            key={clip}
-                            className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                          >
-                            {clip}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="font-display text-sm font-bold text-foreground">
-                        5 Cat-Specific Clips
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {PET_CAT_ANIMATIONS.map((clip) => (
-                          <span
-                            key={clip}
-                            className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                          >
-                            {clip}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                    <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="font-display text-sm font-bold text-foreground">
-                        11 Facial Morph Targets
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {PET_MORPH_TARGETS.map((m) => (
-                          <span
-                            key={m}
-                            className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                          >
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="font-display text-sm font-bold text-foreground">
-                        10 Expression Presets
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {PET_EXPRESSION_PRESETS.map((p) => (
-                          <span
-                            key={p.id}
-                            className="rounded-lg border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-foreground"
-                          >
-                            {p.label}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
+              <CastSpecClipsTab volume={volume} />
             </TabsContent>
           </ScrollArea>
         </Tabs>

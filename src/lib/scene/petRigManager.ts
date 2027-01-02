@@ -15,6 +15,7 @@ import {
   type PetInteractionsConfig,
 } from '@/lib/petController';
 import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
+import { adaptClayMaterials } from '@/lib/scene/stageShaders';
 import type {
   HotspotId,
   PairedInteractionId,
@@ -97,42 +98,6 @@ function resolvePairedPetYaw(
   return spec.pairYaw + spec.petLocalYaw;
 }
 
-function adaptPetMaterials(
-  root: THREE.Object3D,
-  ownedMaterials: Set<THREE.Material>,
-  characterMats: THREE.MeshStandardMaterial[]
-): void {
-  const clonedMap = new Map<THREE.Material, THREE.Material>();
-
-  root.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
-    node.castShadow = false;
-    node.receiveShadow = false;
-
-    const adaptOne = (src: THREE.Material): THREE.Material => {
-      if (!(src instanceof THREE.MeshStandardMaterial)) return src;
-      const existing = clonedMap.get(src);
-      if (existing) return existing;
-
-      const mat = src.clone();
-      mat.metalness = 0;
-      mat.envMapIntensity = 0.24;
-      if (!/eye|pupil|glint|water/i.test(mat.name)) {
-        mat.roughness = Math.max(mat.roughness, 0.84);
-      }
-      mat.needsUpdate = true;
-      clonedMap.set(src, mat);
-      ownedMaterials.add(mat);
-      characterMats.push(mat);
-      return mat;
-    };
-
-    node.material = Array.isArray(node.material)
-      ? node.material.map(adaptOne)
-      : adaptOne(node.material);
-  });
-}
-
 function buildPetBowlInstance(
   sourceScene: THREE.Object3D,
   name: string,
@@ -142,7 +107,7 @@ function buildPetBowlInstance(
   const wrapper = new THREE.Group();
   wrapper.name = name;
   const clone = sourceScene.clone(true);
-  adaptPetMaterials(clone, ownedMaterials, characterMats);
+  adaptClayMaterials(clone, ownedMaterials, characterMats);
   wrapper.add(clone);
   wrapper.visible = false;
   return wrapper;
@@ -457,7 +422,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         holder.userData.hoverId = hotspotId;
 
         const model = gltf.scene;
-        adaptPetMaterials(model, ownedMaterials, characterMaterials);
+        adaptClayMaterials(model, ownedMaterials, characterMaterials);
         model.traverse((child) => {
           child.userData.hoverId = hotspotId;
         });
