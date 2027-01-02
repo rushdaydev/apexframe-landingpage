@@ -8,7 +8,9 @@ import {
   captureOriginalOutfit,
   computeClipGroundOffsetY,
   needsLabCenterStaging,
+  RAKA_AMBIENT_BEATS,
   resolveInactiveCharacterReset,
+  resolveRakaAmbientBeatIndex,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
   type SavedOutfitColors,
@@ -146,6 +148,9 @@ export function createCharacterRigManager(
   const characters = new Map<CharacterId, ManagedCharacter>();
   let labCenterPos = new THREE.Vector3(0.35, 0.028, 0.42);
   let labActive = false;
+  let rakaAmbientActive = true;
+  let rakaAmbientElapsedSec = 0;
+  let activeRakaAmbientBeat = -1;
 
   function setLabPropVisible(
     prop: THREE.Group | null,
@@ -205,6 +210,16 @@ export function createCharacterRigManager(
       applyPropHandMorph(char.model, null, 0);
     }
     char.shadowDisc.visible = spec.floorProp === 'none';
+  }
+
+  function applyRakaAmbientBeat(beatIdx: number, fadeSec = 0.32) {
+    const raka = characters.get('raka');
+    if (!raka) return;
+    const beat = RAKA_AMBIENT_BEATS[beatIdx] ?? RAKA_AMBIENT_BEATS[0];
+    playClipInternal(raka, beat.clip, fadeSec, false);
+    applySyncedExpression(raka.model, beat.expression, beat.expressionWeight);
+    raka.activeExpression = beat.expression;
+    activeRakaAmbientBeat = beatIdx;
   }
 
   function playClipInternal(
@@ -460,16 +475,22 @@ export function createCharacterRigManager(
       applySyncedExpression(lilaChar.model, 'Smile_Happy', 0.45);
       lilaChar.activeExpression = 'Smile_Happy';
 
+      rakaAmbientActive = !prefersReducedMotion;
+      rakaAmbientElapsedSec = 0;
       if (prefersReducedMotion) {
         playClipInternal(rakaChar, 'Idle', 0, false);
+        applySyncedExpression(rakaChar.model, 'Smile_Happy', 0.65);
+        rakaChar.activeExpression = 'Smile_Happy';
+        activeRakaAmbientBeat = -1;
       } else {
-        playClipInternal(rakaChar, 'Wave', 0, true, 'Idle');
+        applyRakaAmbientBeat(0, 0);
       }
-      applySyncedExpression(rakaChar.model, 'Smile_Happy', 0.65);
-      rakaChar.activeExpression = 'Smile_Happy';
     },
 
     playClip(characterId, clipName) {
+      if (characterId === 'raka') {
+        rakaAmbientActive = false;
+      }
       const char = characters.get(characterId);
       if (!char) return null;
       let cameraPreset: CameraFocusPreset | null = null;
@@ -502,6 +523,7 @@ export function createCharacterRigManager(
 
     enterLab(characterId) {
       labActive = true;
+      rakaAmbientActive = false;
       const { inactiveId, defaultClip } =
         resolveInactiveCharacterReset(characterId);
       const inactiveChar = characters.get(inactiveId);
@@ -535,11 +557,26 @@ export function createCharacterRigManager(
         raka.targetPos.copy(raka.homePos);
         raka.targetRotY = raka.homeRotY;
         raka.targetOffsetY = 0;
-        playClipInternal(raka, 'Idle', 0.3, false);
+        rakaAmbientElapsedSec = 0;
+        if (prefersReducedMotion) {
+          rakaAmbientActive = false;
+          playClipInternal(raka, 'Idle', 0.3, false);
+        } else {
+          rakaAmbientActive = true;
+          applyRakaAmbientBeat(0, 0.32);
+        }
       }
     },
 
     update(dt, elapsedSec) {
+      if (rakaAmbientActive && !labActive && !prefersReducedMotion) {
+        rakaAmbientElapsedSec += dt;
+        const nextBeat = resolveRakaAmbientBeatIndex(rakaAmbientElapsedSec);
+        if (nextBeat !== activeRakaAmbientBeat) {
+          applyRakaAmbientBeat(nextBeat, 0.32);
+        }
+      }
+
       const lambda = 7.5;
       for (const char of characters.values()) {
         char.mixer.update(dt);

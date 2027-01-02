@@ -188,6 +188,42 @@ export const DEFAULT_CHARACTER_CLIPS: Record<CharacterId, string> = {
   lila: 'Sit_Type',
 };
 
+export type RakaAmbientBeat = {
+  durationSec: number;
+  clip: string;
+  expression: string;
+  expressionWeight: number;
+};
+
+/**
+ * Cozy ambient life routine for Raka when resting in the studio room outside
+ * of Live Rig Lab so he welcomes visitors, sips coffee, looks around, and
+ * checks his phone instead of standing still in Idle.
+ */
+export const RAKA_AMBIENT_BEATS: readonly RakaAmbientBeat[] = [
+  { durationSec: 3.2, clip: 'Wave', expression: 'Smile_Happy', expressionWeight: 0.7 },
+  { durationSec: 4.5, clip: 'Sip_Coffee', expression: 'Smile_Happy', expressionWeight: 0.5 },
+  { durationSec: 3.8, clip: 'LookAround', expression: 'Smile_Happy', expressionWeight: 0.45 },
+  { durationSec: 4.8, clip: 'Look_Phone', expression: 'Smirk', expressionWeight: 0.45 },
+  { durationSec: 3.6, clip: 'Idle', expression: 'Smile_Happy', expressionWeight: 0.55 },
+];
+
+export function resolveRakaAmbientBeatIndex(elapsedSec: number): number {
+  const totalDuration = RAKA_AMBIENT_BEATS.reduce(
+    (sum, beat) => sum + beat.durationSec,
+    0
+  );
+  if (totalDuration <= 0) return 0;
+  let t = ((elapsedSec % totalDuration) + totalDuration) % totalDuration;
+  for (let i = 0; i < RAKA_AMBIENT_BEATS.length; i += 1) {
+    if (t < RAKA_AMBIENT_BEATS[i].durationSec) {
+      return i;
+    }
+    t -= RAKA_AMBIENT_BEATS[i].durationSec;
+  }
+  return 0;
+}
+
 /**
  * Returns the inactive character and its resting default clip whenever focus
  * switches inside the Live Rig Lab so Lila never slides back into her desk

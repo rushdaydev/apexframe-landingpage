@@ -6,7 +6,9 @@ import {
   applySyncedExpression,
   computeClipGroundOffsetY,
   needsLabCenterStaging,
+  RAKA_AMBIENT_BEATS,
   resolveInactiveCharacterReset,
+  resolveRakaAmbientBeatIndex,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
 } from './characterController';
@@ -113,4 +115,15 @@ test('resolveInactiveCharacterReset returns Lila to Sit_Type when switching to R
     inactiveId: 'raka',
     defaultClip: 'Idle',
   });
+});
+
+test('resolveRakaAmbientBeatIndex cycles through Raka cozy room routine', () => {
+  assert.equal(RAKA_AMBIENT_BEATS.length, 5);
+  assert.equal(resolveRakaAmbientBeatIndex(0), 0);
+  assert.equal(resolveRakaAmbientBeatIndex(3.3), 1);
+  assert.equal(resolveRakaAmbientBeatIndex(7.9), 2);
+  assert.equal(resolveRakaAmbientBeatIndex(11.8), 3);
+  assert.equal(resolveRakaAmbientBeatIndex(16.7), 4);
+  // Loops cleanly after full cycle (19.9s)
+  assert.equal(resolveRakaAmbientBeatIndex(20.0), 0);
 });
