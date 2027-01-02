@@ -7,14 +7,17 @@ import {
   applyLookPhoneClearance,
   buildSocketPropInstance,
   COFFEE_MUG_GLB_URL,
+  FETCH_BALL_GLB_URL,
   findHandLeftBone,
   HAND_SOCKET_TRANSFORMS,
   hasExistingHandProp,
   parsePhoneClearanceJson,
   parsePropBindingsJson,
+  parseThrowBallTrackJson,
   PHONE_GLB_URL,
   resolveClearanceCharacterKey,
   resolveClipPropSpec,
+  sampleFetchBallFrame,
 } from './rigLabProps';
 
 const PROPS_DIR = path.resolve(process.cwd(), 'public/models/props');
@@ -171,4 +174,29 @@ test('resolveClipPropSpec returns clean defaults for standard standing clips', (
   assert.equal(wave.handProp, 'none');
   assert.equal(wave.usesDeskChair, false);
   assert.equal(wave.groundOffsetY, 0);
+});
+
+test('parseThrowBallTrackJson and sampleFetchBallFrame interpolate throw arc and floor settle', () => {
+  assert.equal(FETCH_BALL_GLB_URL, '/models/props/fetch-ball.glb');
+  const raw = JSON.parse(
+    fs.readFileSync(path.join(PROPS_DIR, 'throw-ball-track.json'), 'utf8')
+  );
+  const parsed = parseThrowBallTrackJson(raw);
+  assert.equal(parsed.error, null);
+  assert.ok(parsed.data);
+  assert.equal(parsed.data.positions.length, 95);
+
+  // Frame 0: in hand
+  const start = sampleFetchBallFrame(parsed.data, 0);
+  assert.ok(start.position[1] > 0.5);
+
+  // Frame 36 (1.5s): mid-air peak arc
+  const peak = sampleFetchBallFrame(parsed.data, 1.5);
+  assert.ok(peak.position[1] > 0.85);
+  assert.ok(peak.position[2] > 0.7);
+
+  // Frame 70 (~2.92s): settled on floor
+  const settled = sampleFetchBallFrame(parsed.data, 70 / 24);
+  assert.ok(settled.position[1] < 0.04);
+  assert.ok(settled.position[2] > 1.5);
 });

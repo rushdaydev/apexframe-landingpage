@@ -26,8 +26,10 @@ import {
   hasExistingHandProp,
   resolveClearanceCharacterKey,
   resolveClipPropSpec,
+  sampleFetchBallFrame,
   type PhoneClearanceConfig,
   type PropBindingsConfig,
+  type ThrowBallTrackConfig,
 } from '@/lib/rigLabProps';
 import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
 import type {
@@ -46,6 +48,7 @@ type ManagedCharacter = {
   futonProp: THREE.Group;
   phoneProp: THREE.Group | null;
   coffeeProp: THREE.Group | null;
+  fetchBallProp: THREE.Group | null;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
   currentAction: THREE.AnimationAction | null;
@@ -75,8 +78,10 @@ export type CharacterMountPayload = {
   lilaGltf: GLTF;
   phoneScene: THREE.Object3D;
   mugScene: THREE.Object3D;
+  fetchBallScene: THREE.Object3D;
   propBindings: PropBindingsConfig;
   phoneClearance: PhoneClearanceConfig | null;
+  throwBallTrack: ThrowBallTrackConfig | null;
   spotLila: THREE.Vector3;
   spotRaka: THREE.Vector3;
   labCenterPos: THREE.Vector3;
@@ -169,6 +174,7 @@ export function createCharacterRigManager(
   let rakaDirector: RakaAmbientDirector | null = null;
   let lastAmbientClip = '';
   let currentPetStoryReaction: PetStoryReaction = 'duet';
+  let throwBallTrack: ThrowBallTrackConfig | null = null;
 
   function setLabPropVisible(
     prop: THREE.Group | null,
@@ -232,6 +238,9 @@ export function createCharacterRigManager(
     );
     setLabPropVisible(char.phoneProp, spec.handProp === 'phone', true);
     setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee', true);
+    if (char.fetchBallProp) {
+      char.fetchBallProp.visible = clipName === 'Throw_Ball';
+    }
     if (!spec.handMorph) {
       applyPropHandMorph(char.model, null, 0);
     }
@@ -363,6 +372,7 @@ export function createCharacterRigManager(
   return {
     mountCharacters(payload) {
       labCenterPos = payload.labCenterPos.clone();
+      throwBallTrack = payload.throwBallTrack;
 
       const setupOne = (
         id: CharacterId,
@@ -445,6 +455,14 @@ export function createCharacterRigManager(
         if (phoneProp) socketTarget.add(phoneProp);
         if (coffeeProp) socketTarget.add(coffeeProp);
 
+        const fetchBallProp = new THREE.Group();
+        fetchBallProp.name = `${hotspotId}_FetchBall`;
+        const ballClone = payload.fetchBallScene.clone(true);
+        adaptCharacterMaterials(ballClone, ownedMaterials, characterMaterials);
+        fetchBallProp.add(ballClone);
+        fetchBallProp.visible = false;
+        holder.add(fetchBallProp);
+
         opts.onRegisterCharacterHover(hotspotId, holder);
 
         const mixer = new THREE.AnimationMixer(model);
@@ -470,6 +488,7 @@ export function createCharacterRigManager(
           futonProp,
           phoneProp,
           coffeeProp,
+          fetchBallProp,
           mixer,
           clips,
           currentAction: null,
@@ -692,6 +711,20 @@ export function createCharacterRigManager(
           char.holder.position.z
         );
         char.floorPropsGroup.rotation.y = char.holder.rotation.y;
+
+        if (
+          char.fetchBallProp &&
+          char.fetchBallProp.visible &&
+          char.currentAction &&
+          throwBallTrack
+        ) {
+          const sampled = sampleFetchBallFrame(
+            throwBallTrack,
+            char.currentAction.time
+          );
+          char.fetchBallProp.position.set(...sampled.position);
+          char.fetchBallProp.rotation.x = sampled.spinX;
+        }
 
         if (char.activeExpression === 'Talk_Open') {
           const pulse = 0.28 + 0.62 * Math.abs(Math.sin(elapsedSec * 7.5));

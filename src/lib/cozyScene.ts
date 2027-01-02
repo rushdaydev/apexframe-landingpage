@@ -23,8 +23,10 @@ import {
 import {
   COFFEE_MUG_GLB_URL,
   DEFAULT_PROP_BINDINGS_CONFIG,
+  FETCH_BALL_GLB_URL,
   loadPhoneClearanceConfig,
   loadPropBindingsConfig,
+  loadThrowBallTrackConfig,
   PHONE_GLB_URL,
 } from '@/lib/rigLabProps';
 import { createAmbientEffects } from '@/lib/scene/ambientEffects';
@@ -336,7 +338,7 @@ export function mountCozyRoomScene(
   const texLoader = new THREE.TextureLoader();
   const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
-  const totalSteps = 18;
+  const totalSteps = 20;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -418,12 +420,20 @@ export function mountCozyRoomScene(
       reportStep('Loading coffee mug prop...');
       return g;
     }),
+    loadGltf(gltfLoader, FETCH_BALL_GLB_URL).then((g) => {
+      reportStep('Loading fetch ball prop...');
+      return g;
+    }),
     loadPropBindingsConfig().then((res) => {
       reportStep('Setting up hand sockets...');
       return res.data ?? DEFAULT_PROP_BINDINGS_CONFIG;
     }),
     loadPhoneClearanceConfig().then((res) => {
       reportStep('Finishing character setup...');
+      return res.data;
+    }),
+    loadThrowBallTrackConfig().then((res) => {
+      reportStep('Loading fetch ball arc...');
       return res.data;
     }),
   ])
@@ -445,8 +455,10 @@ export function mountCozyRoomScene(
         petInteractions,
         phoneGltf,
         mugGltf,
+        fetchBallGltf,
         propBindings,
         phoneClearance,
+        throwBallTrack,
       ]) => {
         if (disposed) {
           roomDayTex.dispose();
@@ -464,6 +476,7 @@ export function mountCozyRoomScene(
           disposeObjectTree(waterBowlGltf.scene);
           disposeObjectTree(phoneGltf.scene);
           disposeObjectTree(mugGltf.scene);
+          disposeObjectTree(fetchBallGltf.scene);
           return;
         }
 
@@ -482,7 +495,8 @@ export function mountCozyRoomScene(
           foodBowlGltf.scene,
           waterBowlGltf.scene,
           phoneGltf.scene,
-          mugGltf.scene
+          mugGltf.scene,
+          fetchBallGltf.scene
         );
 
         const stageRoot = stageGltf.scene;
@@ -616,8 +630,10 @@ export function mountCozyRoomScene(
           lilaGltf,
           phoneScene: phoneGltf.scene,
           mugScene: mugGltf.scene,
+          fetchBallScene: fetchBallGltf.scene,
           propBindings,
           phoneClearance,
+          throwBallTrack,
           spotLila,
           spotRaka,
           labCenterPos,
