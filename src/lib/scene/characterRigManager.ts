@@ -292,7 +292,7 @@ export function createCharacterRigManager(
     const keepLilaOnDeskChair =
       !labActive && char.id === 'lila' && clip.name === 'Sit_Talk';
     char.targetOffsetY = keepLilaOnDeskChair
-      ? computeClipGroundOffsetY('Sit_Type')
+      ? -0.075
       : computeClipGroundOffsetY(clip.name);
     syncCharacterProps(char, clip.name);
 
