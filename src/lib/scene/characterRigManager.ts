@@ -88,6 +88,7 @@ export type CharacterRigManager = {
   setExpression: (characterId: CharacterId, expressionName: string) => void;
   recolorOutfit: (characterId: CharacterId, swatch: RecolorSwatch | null) => void;
   enterLab: (characterId: CharacterId) => CameraFocusPreset;
+  pauseForPetLab: () => void;
   exitLab: () => void;
   getPetStoryReaction: () => PetStoryReaction;
   update: (dt: number, elapsedSec: number) => void;
@@ -332,8 +333,8 @@ export function createCharacterRigManager(
     if (needsLabCenterStaging(characterId, clipName)) {
       lila.targetPos.copy(labCenterPos);
       lila.targetRotY = Math.PI * 0.22;
-      const sideOffsetX = spec.floorProp === 'futon' ? 0.85 : 0.65;
-      const sideOffsetZ = spec.floorProp === 'futon' ? 0.15 : 0.32;
+      const sideOffsetX = spec.floorProp === 'futon' ? 0.95 : 0.88;
+      const sideOffsetZ = spec.floorProp === 'futon' ? 0.25 : 0.42;
       raka.targetPos.set(
         raka.homePos.x + sideOffsetX,
         raka.homePos.y,
@@ -591,6 +592,29 @@ export function createCharacterRigManager(
       return char && resolveClipPropSpec(char.currentClipName).usesDeskChair
         ? 'lila'
         : 'raka';
+    },
+
+    pauseForPetLab() {
+      labActive = true;
+      rakaAmbientActive = false;
+      currentPetStoryReaction = 'duet';
+      const lila = characters.get('lila');
+      const raka = characters.get('raka');
+      if (lila) {
+        lila.targetPos.copy(lila.homePos);
+        lila.targetRotY = lila.homeRotY;
+        if (lila.currentClipName !== 'Sit_Type') {
+          playClipInternal(lila, 'Sit_Type', 0.3, false);
+        }
+      }
+      if (raka) {
+        raka.targetPos.copy(raka.homePos);
+        raka.targetRotY = raka.homeRotY;
+        raka.targetOffsetY = 0;
+        if (raka.currentClipName !== 'Idle') {
+          playClipInternal(raka, 'Idle', 0.3, false);
+        }
+      }
     },
 
     exitLab() {

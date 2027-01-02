@@ -696,7 +696,7 @@ export function mountCozyRoomScene(
     enterCharacterLab(subjectId: LabSubjectId) {
       hoverController.setLabActive(true);
       if (isPetSubject(subjectId)) {
-        characterManager.exitLab();
+        characterManager.pauseForPetLab();
         const preset = petManager.enterLab(subjectId);
         const cfg = getResponsivePreset(preset, camera.aspect);
         animateCameraTo(cfg.pos, cfg.target, 0.95);
