@@ -3,7 +3,7 @@ import gsap from 'gsap';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SHOWCASE_CHARACTERS } from '@/data/cozyCatalog';
+import { SHOWCASE_CHARACTERS, SHOWCASE_PETS } from '@/data/cozyCatalog';
 import {
   DECORATIVE_PROP_IDS,
   STAGE_HOTSPOT_IDS,
@@ -13,6 +13,13 @@ import {
   stepSpinningPcFans,
   type SpinningPcFan,
 } from '@/lib/cozyPcFans';
+import {
+  DEFAULT_PET_INTERACTIONS,
+  FOOD_BOWL_GLB_URL,
+  isPetSubject,
+  loadPetInteractionsConfig,
+  WATER_BOWL_GLB_URL,
+} from '@/lib/petController';
 import {
   COFFEE_MUG_GLB_URL,
   DEFAULT_PROP_BINDINGS_CONFIG,
@@ -33,6 +40,7 @@ import {
   createHoverController,
   type HoverTooltipState,
 } from '@/lib/scene/hoverController';
+import { createPetRigManager } from '@/lib/scene/petRigManager';
 import {
   createBakedStageMaterial,
   createContactShadowTexture,
@@ -42,6 +50,7 @@ import type {
   CharacterId,
   HotspotId,
   HoverTargetId,
+  LabSubjectId,
   RecolorSwatch,
   ThemeMood,
 } from '@/types/universe.types';
@@ -60,16 +69,16 @@ export type CozySceneCallbacks = {
 export type CozySceneApi = {
   setMood: (mood: ThemeMood) => void;
   focusCamera: (preset: CameraFocusPreset) => void;
-  playCharacterClip: (characterId: CharacterId, clipName: string) => void;
+  playCharacterClip: (subjectId: LabSubjectId, clipName: string) => void;
   setCharacterExpression: (
-    characterId: CharacterId,
+    subjectId: LabSubjectId,
     expressionName: string
   ) => void;
   recolorCharacterOutfit: (
     characterId: CharacterId,
     swatch: RecolorSwatch | null
   ) => void;
-  enterCharacterLab: (characterId: CharacterId) => void;
+  enterCharacterLab: (subjectId: LabSubjectId) => void;
   exitCharacterLab: () => void;
   triggerCoffeeSteamBurst: () => void;
   dispose: () => void;
@@ -238,6 +247,18 @@ export function mountCozyRoomScene(
       hoverController.registerCharacter(hotspotId, holder),
   });
 
+  const petManager = createPetRigManager({
+    scene,
+    shadowTex,
+    ownedGeometries,
+    ownedMaterials,
+    characterMaterials,
+    prefersReducedMotion,
+    isSoftwareGl,
+    onRegisterPetHover: (hotspotId, holder) =>
+      hoverController.registerCharacter(hotspotId, holder),
+  });
+
   const ambientEffects = createAmbientEffects(
     scene,
     ownedGeometries,
@@ -298,6 +319,7 @@ export function mountCozyRoomScene(
     elapsedSec += dt;
 
     characterManager.update(dt, elapsedSec);
+    petManager.update(dt);
     stepSpinningPcFans(pcSpinningFans, dt, prefersReducedMotion);
     ambientEffects.update(dt, elapsedSec, moodController.nightMix.value);
 
@@ -313,7 +335,7 @@ export function mountCozyRoomScene(
   const texLoader = new THREE.TextureLoader();
   const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
-  const totalSteps = 13;
+  const totalSteps = 18;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -367,6 +389,26 @@ export function mountCozyRoomScene(
       reportStep('Loading Lila (26 clips)...');
       return g;
     }),
+    loadGltf(gltfLoader, SHOWCASE_PETS.milo.modelUrl).then((g) => {
+      reportStep('Loading Milo (30 clips)...');
+      return g;
+    }),
+    loadGltf(gltfLoader, SHOWCASE_PETS.cuking.modelUrl).then((g) => {
+      reportStep('Loading Cuking (30 clips)...');
+      return g;
+    }),
+    loadGltf(gltfLoader, FOOD_BOWL_GLB_URL).then((g) => {
+      reportStep('Loading pet food bowl...');
+      return g;
+    }),
+    loadGltf(gltfLoader, WATER_BOWL_GLB_URL).then((g) => {
+      reportStep('Loading pet water bowl...');
+      return g;
+    }),
+    loadPetInteractionsConfig().then((res) => {
+      reportStep('Loading pet feeding profiles...');
+      return res.data ?? DEFAULT_PET_INTERACTIONS;
+    }),
     loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
       reportStep('Loading hand props...');
       return g;
@@ -395,6 +437,11 @@ export function mountCozyRoomScene(
         backdropNightTex,
         rakaGltf,
         lilaGltf,
+        miloGltf,
+        cukingGltf,
+        foodBowlGltf,
+        waterBowlGltf,
+        petInteractions,
         phoneGltf,
         mugGltf,
         propBindings,
@@ -410,6 +457,10 @@ export function mountCozyRoomScene(
           disposeObjectTree(stageGltf.scene);
           disposeObjectTree(rakaGltf.scene);
           disposeObjectTree(lilaGltf.scene);
+          disposeObjectTree(miloGltf.scene);
+          disposeObjectTree(cukingGltf.scene);
+          disposeObjectTree(foodBowlGltf.scene);
+          disposeObjectTree(waterBowlGltf.scene);
           disposeObjectTree(phoneGltf.scene);
           disposeObjectTree(mugGltf.scene);
           return;
@@ -425,6 +476,10 @@ export function mountCozyRoomScene(
           stageGltf.scene,
           rakaGltf.scene,
           lilaGltf.scene,
+          miloGltf.scene,
+          cukingGltf.scene,
+          foodBowlGltf.scene,
+          waterBowlGltf.scene,
           phoneGltf.scene,
           mugGltf.scene
         );
@@ -475,6 +530,7 @@ export function mountCozyRoomScene(
         let spotLila = new THREE.Vector3(-0.58, 0, -0.44);
         let spotRaka = new THREE.Vector3(0.45, 0.032, 0.35);
         let labCenterPos = new THREE.Vector3(0.35, 0.028, 0.42);
+        let petCornerAnchor = new THREE.Vector3(0.78, 0, -0.92);
         let stringLightMat: THREE.MeshBasicMaterial | null = null;
         let windowGlowMat: THREE.MeshBasicMaterial | null = null;
 
@@ -531,6 +587,16 @@ export function mountCozyRoomScene(
                 )
               );
             }
+            if (hoverId === 'Prop_PetCorner') {
+              const petBox = new THREE.Box3().setFromObject(node);
+              if (!petBox.isEmpty()) {
+                petCornerAnchor = new THREE.Vector3(
+                  (petBox.min.x + petBox.max.x) / 2,
+                  Math.max(0, petBox.min.y),
+                  (petBox.min.z + petBox.max.z) / 2
+                );
+              }
+            }
             return;
           }
 
@@ -560,6 +626,15 @@ export function mountCozyRoomScene(
           spotLila,
           spotRaka,
           labCenterPos,
+        });
+
+        petManager.mountPets({
+          miloGltf,
+          cukingGltf,
+          foodBowlScene: foodBowlGltf.scene,
+          waterBowlScene: waterBowlGltf.scene,
+          interactions: petInteractions,
+          petCornerAnchor,
         });
 
         if (!isSoftwareGl) {
@@ -596,16 +671,24 @@ export function mountCozyRoomScene(
       animateCameraTo(cfg.pos, cfg.target, 0.95);
     },
 
-    playCharacterClip(characterId: CharacterId, clipName: string) {
-      const nextPreset = characterManager.playClip(characterId, clipName);
+    playCharacterClip(subjectId: LabSubjectId, clipName: string) {
+      if (isPetSubject(subjectId)) {
+        petManager.playClip(subjectId, clipName);
+        return;
+      }
+      const nextPreset = characterManager.playClip(subjectId, clipName);
       if (nextPreset) {
         const cfg = getResponsivePreset(nextPreset, camera.aspect);
         animateCameraTo(cfg.pos, cfg.target, 0.8);
       }
     },
 
-    setCharacterExpression(characterId: CharacterId, expressionName: string) {
-      characterManager.setExpression(characterId, expressionName);
+    setCharacterExpression(subjectId: LabSubjectId, expressionName: string) {
+      if (isPetSubject(subjectId)) {
+        petManager.setExpression(subjectId, expressionName);
+        return;
+      }
+      characterManager.setExpression(subjectId, expressionName);
     },
 
     recolorCharacterOutfit(
@@ -615,9 +698,17 @@ export function mountCozyRoomScene(
       characterManager.recolorOutfit(characterId, swatch);
     },
 
-    enterCharacterLab(characterId: CharacterId) {
+    enterCharacterLab(subjectId: LabSubjectId) {
       hoverController.setLabActive(true);
-      const preset = characterManager.enterLab(characterId);
+      if (isPetSubject(subjectId)) {
+        characterManager.exitLab();
+        const preset = petManager.enterLab(subjectId);
+        const cfg = getResponsivePreset(preset, camera.aspect);
+        animateCameraTo(cfg.pos, cfg.target, 0.95);
+        return;
+      }
+      petManager.resetToResting();
+      const preset = characterManager.enterLab(subjectId);
       const cfg = getResponsivePreset(preset, camera.aspect);
       animateCameraTo(cfg.pos, cfg.target, 0.95);
     },
@@ -625,6 +716,7 @@ export function mountCozyRoomScene(
     exitCharacterLab() {
       hoverController.setLabActive(false);
       characterManager.exitLab();
+      petManager.resetToResting();
       const overview = getResponsivePreset('overview', camera.aspect);
       animateCameraTo(overview.pos, overview.target, 1.0);
     },
@@ -642,6 +734,7 @@ export function mountCozyRoomScene(
       hoverController.dispose();
       moodController.dispose();
       characterManager.dispose();
+      petManager.dispose();
       controls.dispose();
       for (const root of loadedGltfRoots) {
         disposeObjectTree(root, ownedMaterials, ownedTextures);

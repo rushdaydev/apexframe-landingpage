@@ -121,7 +121,8 @@ export function createHoverController(
 
     if (!obj || !rest || prefersReducedMotion || isSoftwareGl) return;
 
-    const isCharacter = id.startsWith('Character_');
+    const isCharacter =
+      id.startsWith('Character_') || id.startsWith('Pet_');
     const duration = isHovered ? profile.inDuration : profile.outDuration;
     const ease = isHovered ? profile.inEase : profile.outEase;
 

@@ -1,0 +1,360 @@
+{
+  "version": 1,
+  "units": "m",
+  "up": "+Y",
+  "forward": "+Z",
+  "fps": 24,
+  "relativeTo": "petRoot",
+  "yawUnit": "radians",
+  "contactFrameOrigin": 0,
+  "assets": {
+    "Eat": {
+      "file": "Props/cozy-food-bowl.glb",
+      "surface": "FoodSurface",
+      "offset": [
+        0,
+        0.073,
+        -0.03
+      ]
+    },
+    "Drink": {
+      "file": "Props/cozy-water-bowl.glb",
+      "surface": "WaterSurface",
+      "offset": [
+        0,
+        0.061,
+        -0.03
+      ]
+    }
+  },
+  "pets": {
+    "Milo": {
+      "file": "GLB/cozy-milo-golden-retriever.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.308237
+        ],
+        "yaw": 0,
+        "scale": [
+          1.11686,
+          1.002402,
+          1.11686
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.318962
+        ],
+        "yaw": 0,
+        "scale": [
+          1.11686,
+          0.998264,
+          1.11686
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Mochi": {
+      "file": "GLB/cozy-mochi-corgi.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.257907
+        ],
+        "yaw": 0,
+        "scale": [
+          0.855802,
+          0.768581,
+          0.855802
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.266125
+        ],
+        "yaw": 0,
+        "scale": [
+          0.855802,
+          0.765502,
+          0.855802
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Bruno": {
+      "file": "GLB/cozy-bruno-beagle.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.317925
+        ],
+        "yaw": 0,
+        "scale": [
+          1.123781,
+          1.008603,
+          1.123781
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.328716
+        ],
+        "yaw": 0,
+        "scale": [
+          1.123781,
+          1.004436,
+          1.123781
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Coco": {
+      "file": "GLB/cozy-coco-poodle.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.250157
+        ],
+        "yaw": 0,
+        "scale": [
+          0.922126,
+          0.827669,
+          0.922126
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.259008
+        ],
+        "yaw": 0,
+        "scale": [
+          0.922126,
+          0.824334,
+          0.922126
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Oyen": {
+      "file": "GLB/cozy-oyen-orange-tabby.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.203821
+        ],
+        "yaw": 0,
+        "scale": [
+          0.816412,
+          1.261563,
+          0.816412
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.199864
+        ],
+        "yaw": 0,
+        "scale": [
+          0.816412,
+          1.375771,
+          0.816412
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Luna": {
+      "file": "GLB/cozy-luna-british-shorthair.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.235818
+        ],
+        "yaw": 0,
+        "scale": [
+          0.923388,
+          1.462338,
+          0.923388
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.231225
+        ],
+        "yaw": 0,
+        "scale": [
+          0.923388,
+          1.596225,
+          0.923388
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Cuking": {
+      "file": "GLB/cozy-cuking-calico-cat.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.203821
+        ],
+        "yaw": 0,
+        "scale": [
+          0.816412,
+          1.261562,
+          0.816412
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.199864
+        ],
+        "yaw": 0,
+        "scale": [
+          0.816412,
+          1.375771,
+          0.816412
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    },
+    "Snowy": {
+      "file": "GLB/cozy-snowy-persian-cat.glb",
+      "Eat": {
+        "position": [
+          0,
+          0,
+          0.239312
+        ],
+        "yaw": 0,
+        "scale": [
+          0.935071,
+          1.484193,
+          0.935071
+        ],
+        "frames": 48,
+        "contacts": [
+          8,
+          24,
+          40
+        ]
+      },
+      "Drink": {
+        "position": [
+          0,
+          0,
+          0.23465
+        ],
+        "yaw": 0,
+        "scale": [
+          0.935071,
+          1.620301,
+          0.935071
+        ],
+        "frames": 36,
+        "contacts": [
+          6,
+          18,
+          30
+        ]
+      }
+    }
+  }
+}

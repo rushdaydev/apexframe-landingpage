@@ -68,7 +68,7 @@ export function QuickDock({
           className="cozy-tactile-btn inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl bg-primary px-2.5 py-2 text-xs font-extrabold text-primary-foreground shadow-sm hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:gap-1.5 sm:px-4 sm:text-sm"
         >
           <Gift className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
-          <span>Free Raka</span>
+          <span>Free Samples</span>
         </button>
       </div>
     </nav>

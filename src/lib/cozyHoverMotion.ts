@@ -146,6 +146,14 @@ export const HOVER_MOTION_PROFILES: Record<HoverTargetId, HoverMotionProfile> = 
 
   Character_Raka: CHARACTER_PROFILE,
   Character_Lila: CHARACTER_PROFILE,
+  Pet_Milo: {
+    ...CHARACTER_PROFILE,
+    scale: 1.08,
+  },
+  Pet_Cuking: {
+    ...CHARACTER_PROFILE,
+    scale: 1.09,
+  },
 
   Prop_Headphones: {
     scale: 1.46,
@@ -271,7 +279,9 @@ export function shouldShowHoverTooltip(
 ): boolean {
   const profile = HOVER_MOTION_PROFILES[id];
   if (!profile.showTooltip) return false;
-  if (labActive && id.startsWith('Character_')) return false;
+  if (labActive && (id.startsWith('Character_') || id.startsWith('Pet_'))) {
+    return false;
+  }
   return true;
 }
 

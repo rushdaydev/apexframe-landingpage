@@ -32,13 +32,27 @@ import {
 } from '@/lib/characterController';
 import { CozyAudioEngine } from '@/lib/cozyAudio';
 import type { CozySceneApi, HoverTooltipState } from '@/lib/cozyScene';
+import { DEFAULT_PET_CLIPS, isPetSubject } from '@/lib/petController';
 import type {
   CharacterId,
   HotspotId,
+  LabSubjectId,
   ModalId,
   RecolorSwatch,
   ThemeMood,
 } from '@/types/universe.types';
+
+const INITIAL_SUBJECT_CLIPS: Record<LabSubjectId, string> = {
+  ...DEFAULT_CHARACTER_CLIPS,
+  ...DEFAULT_PET_CLIPS,
+};
+
+const INITIAL_SUBJECT_EXPRESSIONS: Record<LabSubjectId, string> = {
+  raka: 'Smile_Happy',
+  lila: 'Smile_Happy',
+  milo: 'Happy',
+  cuking: 'Neutral',
+};
 
 export default function App() {
   const sceneApiRef = useRef<CozySceneApi | null>(null);
@@ -57,17 +71,13 @@ export default function App() {
   const [packsHighlight, setPacksHighlight] = useState<'vol1' | 'vol2'>('vol1');
 
   const [labOpen, setLabOpen] = useState(false);
-  const [activeCharacter, setActiveCharacter] = useState<CharacterId>('raka');
-  const [charClips, setCharClips] = useState<Record<CharacterId, string>>({
-    raka: 'Idle',
-    lila: 'Sit_Type',
-  });
-  const [charExpressions, setCharExpressions] = useState<
-    Record<CharacterId, string>
-  >({
-    raka: 'Smile_Happy',
-    lila: 'Smile_Happy',
-  });
+  const [activeSubject, setActiveSubject] = useState<LabSubjectId>('raka');
+  const [subjectClips, setSubjectClips] = useState<Record<LabSubjectId, string>>(
+    INITIAL_SUBJECT_CLIPS
+  );
+  const [subjectExpressions, setSubjectExpressions] = useState<
+    Record<LabSubjectId, string>
+  >(INITIAL_SUBJECT_EXPRESSIONS);
   const [charSwatches, setCharSwatches] = useState<
     Record<CharacterId, string | null>
   >({
@@ -113,28 +123,48 @@ export default function App() {
     audioRef.current?.playChime('click');
     if (labOpen) {
       setLabOpen(false);
-      setCharClips({ ...DEFAULT_CHARACTER_CLIPS });
+      setSubjectClips({ ...INITIAL_SUBJECT_CLIPS });
       sceneApiRef.current?.exitCharacterLab();
       return;
     }
     sceneApiRef.current?.focusCamera('overview');
   }, [labOpen]);
 
-  const handleOpenLabFor = useCallback((characterId: CharacterId) => {
-    audioRef.current?.playChime('open');
+  const resetInactiveForSubject = useCallback((subjectId: LabSubjectId) => {
+    if (isPetSubject(subjectId)) {
+      const inactivePet = subjectId === 'milo' ? 'cuking' : 'milo';
+      setSubjectClips((prev) => ({
+        ...prev,
+        ...DEFAULT_CHARACTER_CLIPS,
+        [inactivePet]: DEFAULT_PET_CLIPS[inactivePet],
+      }));
+      return;
+    }
     const { inactiveId, defaultClip } =
-      resolveInactiveCharacterReset(characterId);
-    setActiveModal(null);
-    setActiveCharacter(characterId);
-    setCharClips((prev) => ({ ...prev, [inactiveId]: defaultClip }));
-    setLabOpen(true);
-    sceneApiRef.current?.enterCharacterLab(characterId);
+      resolveInactiveCharacterReset(subjectId);
+    setSubjectClips((prev) => ({
+      ...prev,
+      ...DEFAULT_PET_CLIPS,
+      [inactiveId]: defaultClip,
+    }));
   }, []);
+
+  const handleOpenLabFor = useCallback(
+    (subjectId: LabSubjectId) => {
+      audioRef.current?.playChime('open');
+      resetInactiveForSubject(subjectId);
+      setActiveModal(null);
+      setActiveSubject(subjectId);
+      setLabOpen(true);
+      sceneApiRef.current?.enterCharacterLab(subjectId);
+    },
+    [resetInactiveForSubject]
+  );
 
   const handleCloseLab = useCallback(() => {
     audioRef.current?.playChime('click');
     setLabOpen(false);
-    setCharClips({ ...DEFAULT_CHARACTER_CLIPS });
+    setSubjectClips({ ...INITIAL_SUBJECT_CLIPS });
     sceneApiRef.current?.exitCharacterLab();
   }, []);
 
@@ -142,16 +172,16 @@ export default function App() {
     if (labOpen) {
       handleCloseLab();
     } else {
-      handleOpenLabFor(activeCharacter);
+      handleOpenLabFor(activeSubject);
     }
-  }, [activeCharacter, handleCloseLab, handleOpenLabFor, labOpen]);
+  }, [activeSubject, handleCloseLab, handleOpenLabFor, labOpen]);
 
   const handleOpenModal = useCallback(
     (modal: ModalId, section?: 'vol1' | 'vol2') => {
       audioRef.current?.playChime('open');
       if (labOpen) {
         setLabOpen(false);
-        setCharClips({ ...DEFAULT_CHARACTER_CLIPS });
+        setSubjectClips({ ...INITIAL_SUBJECT_CLIPS });
         sceneApiRef.current?.exitCharacterLab();
       }
       if (modal === 'packs') {
@@ -196,50 +226,56 @@ export default function App() {
     [handleOpenLabFor, handleOpenModal, handleToggleMood]
   );
 
-  const handleSelectLabCharacter = useCallback((characterId: CharacterId) => {
-    audioRef.current?.playChime('click');
-    const { inactiveId, defaultClip } =
-      resolveInactiveCharacterReset(characterId);
-    setActiveCharacter(characterId);
-    setCharClips((prev) => ({ ...prev, [inactiveId]: defaultClip }));
-    sceneApiRef.current?.enterCharacterLab(characterId);
-  }, []);
+  const handleSelectLabSubject = useCallback(
+    (subjectId: LabSubjectId) => {
+      audioRef.current?.playChime('click');
+      resetInactiveForSubject(subjectId);
+      setActiveSubject(subjectId);
+      sceneApiRef.current?.enterCharacterLab(subjectId);
+    },
+    [resetInactiveForSubject]
+  );
 
   const handleSelectClip = useCallback(
     (clipName: string) => {
       audioRef.current?.playChime('click');
-      setCharClips((prev) => ({ ...prev, [activeCharacter]: clipName }));
-      sceneApiRef.current?.playCharacterClip(activeCharacter, clipName);
+      setSubjectClips((prev) => ({ ...prev, [activeSubject]: clipName }));
+      sceneApiRef.current?.playCharacterClip(activeSubject, clipName);
     },
-    [activeCharacter]
+    [activeSubject]
   );
 
   const handleSelectExpression = useCallback(
     (expressionName: string) => {
       audioRef.current?.playChime('click');
-      setCharExpressions((prev) => ({
+      setSubjectExpressions((prev) => ({
         ...prev,
-        [activeCharacter]: expressionName,
+        [activeSubject]: expressionName,
       }));
       sceneApiRef.current?.setCharacterExpression(
-        activeCharacter,
+        activeSubject,
         expressionName
       );
     },
-    [activeCharacter]
+    [activeSubject]
   );
 
   const handleSelectSwatch = useCallback(
     (swatch: RecolorSwatch | null) => {
+      if (isPetSubject(activeSubject)) return;
       audioRef.current?.playChime('click');
       setCharSwatches((prev) => ({
         ...prev,
-        [activeCharacter]: swatch?.id ?? null,
+        [activeSubject]: swatch?.id ?? null,
       }));
-      sceneApiRef.current?.recolorCharacterOutfit(activeCharacter, swatch);
+      sceneApiRef.current?.recolorCharacterOutfit(activeSubject, swatch);
     },
-    [activeCharacter]
+    [activeSubject]
   );
+
+  const activeSwatchId = isPetSubject(activeSubject)
+    ? null
+    : charSwatches[activeSubject];
 
   return (
     <main className="relative h-full w-full overflow-hidden">
@@ -274,12 +310,12 @@ export default function App() {
 
       <CharacterLabDrawer
         open={labOpen}
-        activeCharacter={activeCharacter}
-        activeClip={charClips[activeCharacter]}
-        activeExpression={charExpressions[activeCharacter]}
-        activeSwatchId={charSwatches[activeCharacter]}
+        activeCharacter={activeSubject}
+        activeClip={subjectClips[activeSubject]}
+        activeExpression={subjectExpressions[activeSubject]}
+        activeSwatchId={activeSwatchId}
         onClose={handleCloseLab}
-        onSelectCharacter={handleSelectLabCharacter}
+        onSelectCharacter={handleSelectLabSubject}
         onSelectClip={handleSelectClip}
         onSelectExpression={handleSelectExpression}
         onSelectSwatch={handleSelectSwatch}
@@ -300,7 +336,7 @@ export default function App() {
         <FreeRakaModal
           open={activeModal === 'free-raka'}
           onOpenChange={(open) => setActiveModal(open ? 'free-raka' : null)}
-          onOpenLab={() => handleOpenLabFor('raka')}
+          onOpenLab={handleOpenLabFor}
         />
 
         <StudioModal

@@ -1,0 +1,241 @@
+import * as THREE from 'three';
+import {
+  PET_CAT_ANIMATIONS,
+  PET_DOG_ANIMATIONS,
+  PET_EXPRESSION_PRESETS,
+  PET_MORPH_TARGETS,
+  PET_SHARED_ANIMATIONS,
+} from '@/data/cozyCatalog';
+import type {
+  LabSubjectId,
+  PetId,
+  PetSpecies,
+  Result,
+} from '@/types/universe.types';
+
+export const FOOD_BOWL_GLB_URL = '/models/pets/cozy-food-bowl.glb';
+export const WATER_BOWL_GLB_URL = '/models/pets/cozy-water-bowl.glb';
+export const PET_INTERACTIONS_JSON_URL = '/models/pets/interactions.json';
+
+export type BowlTransformProfile = {
+  position: [number, number, number];
+  yaw: number;
+  scale: [number, number, number];
+  frames: number;
+  contacts: number[];
+};
+
+export type PetInteractionEntry = {
+  file: string;
+  Eat: BowlTransformProfile;
+  Drink: BowlTransformProfile;
+};
+
+export type PetInteractionsConfig = {
+  version: number;
+  pets: Record<string, PetInteractionEntry>;
+};
+
+export type ResolvedPetBowlSpec =
+  | { kind: 'none' }
+  | {
+      kind: 'food' | 'water';
+      position: [number, number, number];
+      yaw: number;
+      scale: [number, number, number];
+    };
+
+export const DEFAULT_PET_CLIPS: Record<PetId, string> = {
+  milo: 'Idle',
+  cuking: 'Sit_Idle',
+};
+
+export const DEFAULT_PET_INTERACTIONS: PetInteractionsConfig = {
+  version: 1,
+  pets: {
+    Milo: {
+      file: 'GLB/cozy-milo-golden-retriever.glb',
+      Eat: {
+        position: [0, 0, 0.308237],
+        yaw: 0,
+        scale: [1.11686, 1.002402, 1.11686],
+        frames: 48,
+        contacts: [8, 24, 40],
+      },
+      Drink: {
+        position: [0, 0, 0.318962],
+        yaw: 0,
+        scale: [1.11686, 0.998264, 1.11686],
+        frames: 36,
+        contacts: [6, 18, 30],
+      },
+    },
+    Cuking: {
+      file: 'GLB/cozy-cuking-calico-cat.glb',
+      Eat: {
+        position: [0, 0, 0.203821],
+        yaw: 0,
+        scale: [0.816412, 1.261562, 0.816412],
+        frames: 48,
+        contacts: [8, 24, 40],
+      },
+      Drink: {
+        position: [0, 0, 0.199864],
+        yaw: 0,
+        scale: [0.816412, 1.375771, 0.816412],
+        frames: 36,
+        contacts: [6, 18, 30],
+      },
+    },
+  },
+};
+
+const MOUTH_BUSY_CLIPS = new Set(['Eat', 'Drink', 'Bark', 'Fetch']);
+
+const PET_INTERACTION_KEYS: Record<PetId, string> = {
+  milo: 'Milo',
+  cuking: 'Cuking',
+};
+
+export function isPetSubject(id: LabSubjectId): id is PetId {
+  return id === 'milo' || id === 'cuking';
+}
+
+export function getPetClipsForSpecies(species: PetSpecies): readonly string[] {
+  return species === 'dog'
+    ? [...PET_SHARED_ANIMATIONS, ...PET_DOG_ANIMATIONS]
+    : [...PET_SHARED_ANIMATIONS, ...PET_CAT_ANIMATIONS];
+}
+
+/**
+ * Applies a Cozy & Pets expression preset across all descendant skinned meshes
+ * (including split multi-material primitives like GEO_Eyes_1 / GEO_Eyes_2).
+ * Automatically suppresses Pet_Pant on cats and suppresses mouth-open morphs
+ * during Eat, Drink, Bark, or Fetch per Cozy & Pets Technical Spec Section 4 & 5.
+ */
+export function applyPetExpressionPreset(
+  root: THREE.Object3D,
+  presetId: string,
+  species: PetSpecies,
+  clipName?: string
+): void {
+  const effectivePresetId = clipName === 'Sleep' ? 'Asleep' : presetId;
+  const preset =
+    PET_EXPRESSION_PRESETS.find((p) => p.id === effectivePresetId) ??
+    PET_EXPRESSION_PRESETS[0];
+
+  const mouthBusy = clipName ? MOUTH_BUSY_CLIPS.has(clipName) : false;
+  const weights: Record<string, number> = {};
+  for (const key of PET_MORPH_TARGETS) {
+    weights[key] = 0;
+  }
+
+  for (const [key, value] of Object.entries(preset.weights)) {
+    if (key === 'Pet_Pant' && (species === 'cat' || mouthBusy)) continue;
+    if (key === 'Smile_Happy' && mouthBusy) continue;
+    weights[key] = Math.max(0, Math.min(1, value));
+  }
+
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    if (!node.morphTargetDictionary || !node.morphTargetInfluences) return;
+
+    for (const [morphName, idx] of Object.entries(node.morphTargetDictionary)) {
+      if (morphName in weights) {
+        node.morphTargetInfluences[idx] = weights[morphName];
+      }
+    }
+  });
+}
+
+export function resolvePetBowlSpec(
+  petId: PetId,
+  clipName: string,
+  config: PetInteractionsConfig = DEFAULT_PET_INTERACTIONS
+): ResolvedPetBowlSpec {
+  if (clipName !== 'Eat' && clipName !== 'Drink') {
+    return { kind: 'none' };
+  }
+  const key = PET_INTERACTION_KEYS[petId];
+  const entry = config.pets[key] ?? DEFAULT_PET_INTERACTIONS.pets[key];
+  if (!entry) {
+    return { kind: 'none' };
+  }
+  const profile = clipName === 'Eat' ? entry.Eat : entry.Drink;
+  return {
+    kind: clipName === 'Eat' ? 'food' : 'water',
+    position: [...profile.position] as [number, number, number],
+    yaw: profile.yaw,
+    scale: [...profile.scale] as [number, number, number],
+  };
+}
+
+function isTuple3(value: unknown): value is [number, number, number] {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every((n) => typeof n === 'number' && Number.isFinite(n))
+  );
+}
+
+function isValidBowlProfile(value: unknown): value is BowlTransformProfile {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    isTuple3(candidate.position) &&
+    typeof candidate.yaw === 'number' &&
+    isTuple3(candidate.scale)
+  );
+}
+
+export async function loadPetInteractionsConfig(
+  url: string = PET_INTERACTIONS_JSON_URL
+): Promise<Result<PetInteractionsConfig>> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      return {
+        data: null,
+        error: `Failed to fetch pet interactions (${res.status})`,
+      };
+    }
+    const raw: unknown = await res.json();
+    if (!raw || typeof raw !== 'object') {
+      return { data: null, error: 'Invalid pet interactions JSON payload' };
+    }
+    const obj = raw as Record<string, unknown>;
+    if (!obj.pets || typeof obj.pets !== 'object') {
+      return { data: null, error: 'Missing pets map in interactions JSON' };
+    }
+    const validatedPets: Record<string, PetInteractionEntry> = {};
+    for (const [name, entry] of Object.entries(
+      obj.pets as Record<string, unknown>
+    )) {
+      if (!entry || typeof entry !== 'object') continue;
+      const e = entry as Record<string, unknown>;
+      if (isValidBowlProfile(e.Eat) && isValidBowlProfile(e.Drink)) {
+        validatedPets[name] = {
+          file: typeof e.file === 'string' ? e.file : '',
+          Eat: e.Eat,
+          Drink: e.Drink,
+        };
+      }
+    }
+    if (Object.keys(validatedPets).length === 0) {
+      return { data: null, error: 'No valid pet feeding profiles found' };
+    }
+    return {
+      data: {
+        version: typeof obj.version === 'number' ? obj.version : 1,
+        pets: validatedPets,
+      },
+      error: null,
+    };
+  } catch (err) {
+    return {
+      data: null,
+      error:
+        err instanceof Error ? err.message : 'Unable to load pet interactions',
+    };
+  }
+}
