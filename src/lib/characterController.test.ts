@@ -12,6 +12,7 @@ import {
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
+  V11_RAKA_CUKING_PAIRS,
   V11_RAKA_MILO_PAIRS,
 } from './characterController';
 
@@ -174,5 +175,21 @@ test('computePairedHumanPose matches Three.js pair-local to world transform to <
     assert.ok(Math.abs(petCheck.x - miloWorld.x) < 1e-4);
     assert.ok(Math.abs(petCheck.y - miloWorld.y) < 1e-4);
     assert.ok(Math.abs(petCheck.z - miloWorld.z) < 1e-4);
+  }
+
+  const cukingWorld = { x: 1.14, y: 0, z: -0.88 };
+  for (const key of ['feed-cuking', 'pet-cuking', 'play-cuking'] as const) {
+    const spec = V11_RAKA_CUKING_PAIRS[key];
+    const pose = computePairedHumanPose(cukingWorld, spec);
+    const pairGroup = new THREE.Group();
+    pairGroup.position.set(pose.x, pose.y, pose.z);
+    pairGroup.rotation.y = pose.humanYaw;
+    pairGroup.updateMatrixWorld(true);
+
+    const petCheck = new THREE.Vector3(...spec.petLocalPos);
+    pairGroup.localToWorld(petCheck);
+    assert.ok(Math.abs(petCheck.x - cukingWorld.x) < 1e-4);
+    assert.ok(Math.abs(petCheck.y - cukingWorld.y) < 1e-4);
+    assert.ok(Math.abs(petCheck.z - cukingWorld.z) < 1e-4);
   }
 });

@@ -10,7 +10,10 @@ export type PairedInteractionId =
   | 'pet-head'
   | 'shake-paw'
   | 'feed-pet'
-  | 'throw-ball';
+  | 'throw-ball'
+  | 'pet-cuking'
+  | 'feed-cuking'
+  | 'play-cuking';
 
 export type LabSubjectId = CharacterId | PetId | 'paired';
 

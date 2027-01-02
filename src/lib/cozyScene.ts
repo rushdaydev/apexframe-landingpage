@@ -638,6 +638,11 @@ export function mountCozyRoomScene(
           petCornerAnchor.y,
           petCornerAnchor.z + 0.08
         );
+        const cukingHomePos = new THREE.Vector3(
+          petCornerAnchor.x + 0.36,
+          petCornerAnchor.y,
+          petCornerAnchor.z + 0.04
+        );
 
         characterManager.mountCharacters({
           rakaGltf,
@@ -652,6 +657,7 @@ export function mountCozyRoomScene(
           spotRaka,
           labCenterPos,
           miloHomePos,
+          cukingHomePos,
         });
 
         petManager.mountPets({
@@ -731,7 +737,14 @@ export function mountCozyRoomScene(
       hoverController.setLabActive(true);
       characterManager.stagePairedLab(pairId);
       petManager.stagePairedLab(pairId);
-      const preset = pairId === 'throw-ball' ? 'pairedThrow' : 'paired';
+      const preset =
+        pairId === 'throw-ball'
+          ? 'pairedThrow'
+          : pairId === 'pet-cuking' ||
+              pairId === 'feed-cuking' ||
+              pairId === 'play-cuking'
+            ? 'pairedCuking'
+            : 'paired';
       const cfg = getResponsivePreset(preset, camera.aspect);
       animateCameraTo(cfg.pos, cfg.target, 0.95);
     },

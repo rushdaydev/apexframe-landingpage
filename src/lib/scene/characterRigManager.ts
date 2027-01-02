@@ -13,6 +13,7 @@ import {
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
+  V11_RAKA_CUKING_PAIRS,
   V11_RAKA_MILO_PAIRS,
   type PetStoryReaction,
   type RakaAmbientDirector,
@@ -89,6 +90,7 @@ export type CharacterMountPayload = {
   spotRaka: THREE.Vector3;
   labCenterPos: THREE.Vector3;
   miloHomePos?: THREE.Vector3;
+  cukingHomePos?: THREE.Vector3;
 };
 
 export type CharacterRigManager = {
@@ -181,6 +183,7 @@ export function createCharacterRigManager(
   let currentPetStoryReaction: PetStoryReaction = 'duet';
   let throwBallTrack: ThrowBallTrackConfig | null = null;
   let miloHomeAnchor = new THREE.Vector3(0.62, 0, -0.84);
+  let cukingHomeAnchor = new THREE.Vector3(1.14, 0, -0.88);
   let pairedLabMode = false;
 
   function setLabPropVisible(
@@ -403,6 +406,9 @@ export function createCharacterRigManager(
       if (payload.miloHomePos) {
         miloHomeAnchor = payload.miloHomePos.clone();
       }
+      if (payload.cukingHomePos) {
+        cukingHomeAnchor = payload.cukingHomePos.clone();
+      }
 
       const setupOne = (
         id: CharacterId,
@@ -575,7 +581,8 @@ export function createCharacterRigManager(
         rakaChar.homePos,
         rakaChar.homeRotY,
         Math.random,
-        payload.miloHomePos
+        payload.miloHomePos,
+        payload.cukingHomePos
       );
       rakaAmbientActive = !prefersReducedMotion;
       lastAmbientClip = '';
@@ -671,6 +678,17 @@ export function createCharacterRigManager(
       if (pairId === 'throw-ball') {
         raka.targetPos.set(-0.08, 0, -0.45);
         raka.targetRotY = 0.62;
+      } else if (
+        pairId === 'pet-cuking' ||
+        pairId === 'feed-cuking' ||
+        pairId === 'play-cuking'
+      ) {
+        const pose = computePairedHumanPose(
+          cukingHomeAnchor,
+          V11_RAKA_CUKING_PAIRS[pairId]
+        );
+        raka.targetPos.set(pose.x, pose.y, pose.z);
+        raka.targetRotY = pose.humanYaw;
       } else {
         const pose = computePairedHumanPose(
           miloHomeAnchor,
@@ -689,6 +707,9 @@ export function createCharacterRigManager(
         'shake-paw': 'Shake_Paw',
         'feed-pet': 'Feed_Pet',
         'throw-ball': 'Throw_Ball',
+        'pet-cuking': 'Pet_Head',
+        'feed-cuking': 'Feed_Pet',
+        'play-cuking': 'Wave',
       };
       if (raka.currentAction) {
         raka.currentAction.stop();

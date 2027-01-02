@@ -111,9 +111,19 @@ export function CharacterLabDrawer({
   if (!rendered) return null;
 
   const isPaired = activeCharacter === 'paired';
+  const activePairMeta =
+    PAIRED_INTERACTIONS.find((p) => p.id === activePair) ??
+    PAIRED_INTERACTIONS[0];
+  const pairedPet: 'milo' | 'cuking' = activePairMeta.petId;
+  const visiblePairs = PAIRED_INTERACTIONS.filter(
+    (p) => p.petId === pairedPet
+  );
   const isPet = !isPaired && isPetSubject(activeCharacter);
   const subjectMeta = isPaired
-    ? { name: 'Raka + Milo', role: 'Paired v1.1 · Synced' }
+    ? {
+        name: pairedPet === 'milo' ? 'Raka + Milo' : 'Raka + Cuking',
+        role: 'Paired v1.1 · Synced',
+      }
     : isPet
       ? SHOWCASE_PETS[activeCharacter]
       : SHOWCASE_CHARACTERS[activeCharacter];
@@ -224,11 +234,11 @@ export function CharacterLabDrawer({
               aria-hidden="true"
             />
             <span className="truncate font-display text-xs font-bold sm:text-sm">
-              Raka + Milo · Paired v1.1
+              Paired Interactions · v1.1
             </span>
           </span>
           <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-extrabold text-primary">
-            4 Pairs
+            7 Pairs
           </span>
         </button>
       </div>
@@ -241,11 +251,43 @@ export function CharacterLabDrawer({
         <div className="space-y-3.5 sm:space-y-4">
         {isPaired ? (
           <>
-            <div data-clay-item className="space-y-2">
+            <div data-clay-item className="space-y-2.5">
+              {/* Partner Toggle: Milo vs Cuking */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-border bg-muted/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectPair('pet-head')}
+                  aria-pressed={pairedPet === 'milo'}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition-colors ${
+                    pairedPet === 'milo'
+                      ? 'bg-primary text-primary-foreground shadow-2xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <PawPrint className="size-3" aria-hidden="true" />
+                  <span>Raka + Milo (4)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectPair('feed-cuking')}
+                  aria-pressed={pairedPet === 'cuking'}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-extrabold transition-colors ${
+                    pairedPet === 'cuking'
+                      ? 'bg-primary text-primary-foreground shadow-2xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <PawPrint className="size-3" aria-hidden="true" />
+                  <span>Raka + Cuking (3)</span>
+                </button>
+              </div>
+
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
                   <Play className="size-3.5 text-primary" aria-hidden="true" />
-                  Paired Interactions (4)
+                  {pairedPet === 'milo'
+                    ? 'Dog Pairs (4)'
+                    : 'Cat Pairs (3)'}
                 </span>
                 <button
                   type="button"
@@ -258,7 +300,7 @@ export function CharacterLabDrawer({
               </div>
 
               <div className="space-y-2">
-                {PAIRED_INTERACTIONS.map((pair) => {
+                {visiblePairs.map((pair) => {
                   const selected = activePair === pair.id;
                   return (
                     <button

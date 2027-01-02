@@ -193,6 +193,8 @@ export type RakaWaypointId =
   | 'petHead'
   | 'shakePaw'
   | 'feedPet'
+  | 'petCuking'
+  | 'feedCuking'
   | 'nearLila'
   | 'left';
 
@@ -200,13 +202,17 @@ export type PetStoryReaction =
   | 'duet'
   | 'pet-head'
   | 'shake-paw'
-  | 'feed-pet';
+  | 'feed-pet'
+  | 'pet-cuking'
+  | 'feed-cuking';
 
 export type RakaActivityId =
   | 'wave-guest'
   | 'pet-head'
   | 'shake-paw'
   | 'feed-pet'
+  | 'pet-cuking'
+  | 'feed-cuking'
   | 'chat-lila'
   | 'sip-coffee'
   | 'check-phone'
@@ -220,7 +226,14 @@ export type RakaAmbientActivity = {
   expressionWeight: number;
   minDurationSec: number;
   maxDurationSec: number;
-  facing: 'camera' | 'pet-head' | 'shake-paw' | 'feed-pet' | 'lila';
+  facing:
+    | 'camera'
+    | 'pet-head'
+    | 'shake-paw'
+    | 'feed-pet'
+    | 'pet-cuking'
+    | 'feed-cuking'
+    | 'lila';
   lilaClip: 'Sit_Type' | 'Sit_Talk';
   lilaExpressionWeight: number;
   petReaction: PetStoryReaction;
@@ -275,6 +288,35 @@ export const V11_RAKA_MILO_PAIRS: Record<
     petLocalYaw: -1.5707963267948966,
     pairYaw: 1.8,
     durationSec: 4.0,
+  },
+};
+
+/**
+ * Pair-local records for Raka + Cuking (Calico Cat, 0.35 m).
+ * `feed-cuking` uses exact `Raka-Oyen/Feed_Pet` coordinates from v1.1
+ * `interactions.json` (Oyen & Cuking share identical height and bowl profiles).
+ */
+export const V11_RAKA_CUKING_PAIRS: Record<
+  'pet-cuking' | 'feed-cuking' | 'play-cuking',
+  PairedTransformSpec
+> = {
+  'feed-cuking': {
+    petLocalPos: [0.604371, 0, 0.212],
+    petLocalYaw: -1.5707963267948966,
+    pairYaw: 1.72,
+    durationSec: 4.0,
+  },
+  'pet-cuking': {
+    petLocalPos: [0.4, 0, 0.26],
+    petLocalYaw: -0.95,
+    pairYaw: 1.8,
+    durationSec: 4.0,
+  },
+  'play-cuking': {
+    petLocalPos: [0.58, 0, 0.26],
+    petLocalYaw: -1.25,
+    pairYaw: 1.75,
+    durationSec: 3.0,
   },
 };
 
@@ -371,6 +413,32 @@ export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
     petReaction: 'feed-pet',
   },
   {
+    id: 'pet-cuking',
+    waypoint: 'petCuking',
+    clips: ['Pet_Head'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.8,
+    minDurationSec: 4.0,
+    maxDurationSec: 4.0,
+    facing: 'pet-cuking',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'pet-cuking',
+  },
+  {
+    id: 'feed-cuking',
+    waypoint: 'feedCuking',
+    clips: ['Feed_Pet'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.75,
+    minDurationSec: 4.0,
+    maxDurationSec: 4.0,
+    facing: 'feed-cuking',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'feed-cuking',
+  },
+  {
     id: 'chat-lila',
     waypoint: 'nearLila',
     clips: ['Talk', 'Explain', 'Nod'],
@@ -428,9 +496,13 @@ function resolveStationaryFacing(
   facing: RakaAmbientActivity['facing'],
   homeRotY: number
 ): number {
-  if (facing === 'pet-head') return 1.95;
-  if (facing === 'shake-paw') return 1.85;
-  if (facing === 'feed-pet') return 1.8;
+  if (facing === 'pet-head') return V11_RAKA_MILO_PAIRS['pet-head'].pairYaw;
+  if (facing === 'shake-paw') return V11_RAKA_MILO_PAIRS['shake-paw'].pairYaw;
+  if (facing === 'feed-pet') return V11_RAKA_MILO_PAIRS['feed-pet'].pairYaw;
+  if (facing === 'pet-cuking')
+    return V11_RAKA_CUKING_PAIRS['pet-cuking'].pairYaw;
+  if (facing === 'feed-cuking')
+    return V11_RAKA_CUKING_PAIRS['feed-cuking'].pairYaw;
   if (facing === 'lila') return -1.96;
   return homeRotY;
 }
@@ -444,7 +516,12 @@ export function createRakaAmbientDirector(
   homePos: { x: number; y: number; z: number },
   homeRotY: number,
   rng: () => number = Math.random,
-  miloHomePos: { x: number; y: number; z: number } = { x: 0.62, y: 0, z: -0.84 }
+  miloHomePos: { x: number; y: number; z: number } = { x: 0.62, y: 0, z: -0.84 },
+  cukingHomePos: { x: number; y: number; z: number } = {
+    x: 1.14,
+    y: 0,
+    z: -0.88,
+  }
 ): RakaAmbientDirector {
   const resolveWaypointWorld = (
     wp: RakaWaypointId
@@ -467,6 +544,20 @@ export function createRakaAmbientDirector(
       const p = computePairedHumanPose(
         miloHomePos,
         V11_RAKA_MILO_PAIRS['feed-pet']
+      );
+      return [p.x, p.y, p.z];
+    }
+    if (wp === 'petCuking') {
+      const p = computePairedHumanPose(
+        cukingHomePos,
+        V11_RAKA_CUKING_PAIRS['pet-cuking']
+      );
+      return [p.x, p.y, p.z];
+    }
+    if (wp === 'feedCuking') {
+      const p = computePairedHumanPose(
+        cukingHomePos,
+        V11_RAKA_CUKING_PAIRS['feed-cuking']
       );
       return [p.x, p.y, p.z];
     }

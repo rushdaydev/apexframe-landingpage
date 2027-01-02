@@ -534,6 +534,7 @@ export const SHOWCASE_PETS: Record<
 
 export const PAIRED_INTERACTIONS: readonly {
   id: PairedInteractionId;
+  petId: PetId;
   label: string;
   humanClip: string;
   petClip: string;
@@ -542,6 +543,7 @@ export const PAIRED_INTERACTIONS: readonly {
 }[] = [
   {
     id: 'pet-head',
+    petId: 'milo',
     label: 'Pet Head',
     humanClip: 'Pet_Head',
     petClip: 'Receive_Pet',
@@ -550,6 +552,7 @@ export const PAIRED_INTERACTIONS: readonly {
   },
   {
     id: 'shake-paw',
+    petId: 'milo',
     label: 'Shake Paw',
     humanClip: 'Shake_Paw',
     petClip: 'Give_Paw',
@@ -558,7 +561,8 @@ export const PAIRED_INTERACTIONS: readonly {
   },
   {
     id: 'feed-pet',
-    label: 'Feed Pet',
+    petId: 'milo',
+    label: 'Feed Milo',
     humanClip: 'Feed_Pet',
     petClip: 'Idle → Eat',
     durationSec: 4,
@@ -566,11 +570,39 @@ export const PAIRED_INTERACTIONS: readonly {
   },
   {
     id: 'throw-ball',
+    petId: 'milo',
     label: 'Throw Ball',
     humanClip: 'Throw_Ball',
     petClip: 'Chase_Ball',
     durationSec: 5,
     summary: 'Parabolic 3-bounce throw with Milo chasing and catching the ball.',
+  },
+  {
+    id: 'feed-cuking',
+    petId: 'cuking',
+    label: 'Feed Cuking',
+    humanClip: 'Feed_Pet',
+    petClip: 'Idle → Eat',
+    durationSec: 4,
+    summary: 'Calibrated cat bowl slides in (f33–47), then Cuking eats (f48).',
+  },
+  {
+    id: 'pet-cuking',
+    petId: 'cuking',
+    label: 'Pet Cuking',
+    humanClip: 'Pet_Head',
+    petClip: 'Knead',
+    durationSec: 4,
+    summary: 'Raka crouches to pet Cuking while she happily kneads.',
+  },
+  {
+    id: 'play-cuking',
+    petId: 'cuking',
+    label: 'Play with Cuking',
+    humanClip: 'Wave',
+    petClip: 'Pounce',
+    durationSec: 3,
+    summary: 'Raka waves and cheers while Cuking playfully pounces back.',
   },
 ] as const;
 

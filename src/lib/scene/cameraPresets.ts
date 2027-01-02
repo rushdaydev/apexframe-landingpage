@@ -5,6 +5,7 @@ export type CameraFocusPreset =
   | 'milo'
   | 'cuking'
   | 'paired'
+  | 'pairedCuking'
   | 'pairedThrow'
   | 'signs'
   | 'pets';
@@ -21,6 +22,7 @@ export const CAMERA_PRESETS: Record<CameraFocusPreset, CameraPose> = {
   milo: { pos: [2.05, 1.15, 0.52], target: [0.64, 0.28, -0.82] },
   cuking: { pos: [2.25, 1.05, 0.42], target: [1.08, 0.22, -0.88] },
   paired: { pos: [2.85, 1.52, 1.35], target: [0.58, 0.46, -0.58] },
+  pairedCuking: { pos: [3.05, 1.48, 1.25], target: [1.02, 0.42, -0.58] },
   pairedThrow: { pos: [3.55, 2.15, 2.55], target: [0.46, 0.42, 0.14] },
   signs: { pos: [2.85, 2.4, 4.85], target: [-1.8, 1.45, 2.2] },
   pets: { pos: [3.2, 2.2, 1.6], target: [0.78, 0.4, -0.92] },
@@ -63,6 +65,7 @@ export function getResponsivePreset(
     preset === 'milo' ||
     preset === 'cuking' ||
     preset === 'paired' ||
+    preset === 'pairedCuking' ||
     preset === 'pairedThrow'
   ) {
     const pullback =
