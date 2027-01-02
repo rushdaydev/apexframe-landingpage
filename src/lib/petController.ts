@@ -46,9 +46,58 @@ export type ResolvedPetBowlSpec =
     };
 
 export const DEFAULT_PET_CLIPS: Record<PetId, string> = {
-  milo: 'Idle',
-  cuking: 'Sit_Idle',
+  milo: 'Play',
+  cuking: 'Pounce',
 };
+
+export type PetDuetBeat = {
+  durationSec: number;
+  milo: { clip: string; expression: string };
+  cuking: { clip: string; expression: string };
+};
+
+/**
+ * Choreographed playful duet between Milo and Cuking when resting in the room
+ * outside of Live Rig Lab. Cycles through call-and-response play beats.
+ */
+export const PET_PLAY_DUET_BEATS: readonly PetDuetBeat[] = [
+  {
+    durationSec: 3.0,
+    milo: { clip: 'Play', expression: 'Happy' },
+    cuking: { clip: 'Head_Tilt', expression: 'Curious' },
+  },
+  {
+    durationSec: 2.6,
+    milo: { clip: 'Wag_Tail', expression: 'Happy' },
+    cuking: { clip: 'Pounce', expression: 'Happy' },
+  },
+  {
+    durationSec: 2.4,
+    milo: { clip: 'Jump', expression: 'Happy' },
+    cuking: { clip: 'Play', expression: 'Happy' },
+  },
+  {
+    durationSec: 2.8,
+    milo: { clip: 'Head_Tilt', expression: 'Curious' },
+    cuking: { clip: 'Tail_Flick', expression: 'Curious' },
+  },
+];
+
+export function resolvePetDuetBeatIndex(elapsedSec: number): number {
+  const totalDuration = PET_PLAY_DUET_BEATS.reduce(
+    (sum, beat) => sum + beat.durationSec,
+    0
+  );
+  if (totalDuration <= 0) return 0;
+  let t = ((elapsedSec % totalDuration) + totalDuration) % totalDuration;
+  for (let i = 0; i < PET_PLAY_DUET_BEATS.length; i += 1) {
+    if (t < PET_PLAY_DUET_BEATS[i].durationSec) {
+      return i;
+    }
+    t -= PET_PLAY_DUET_BEATS[i].durationSec;
+  }
+  return 0;
+}
 
 export const DEFAULT_PET_INTERACTIONS: PetInteractionsConfig = {
   version: 1,

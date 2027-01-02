@@ -547,6 +547,10 @@ export function mountCozyRoomScene(
             labCenterPos = node.position.clone();
             return;
           }
+          if (node.name === 'Spot_PetCorner') {
+            petCornerAnchor = node.position.clone();
+            return;
+          }
 
           if (node.name === 'Prop_StringLights' && node instanceof THREE.Mesh) {
             stringLightMat = new THREE.MeshBasicMaterial({
@@ -586,16 +590,6 @@ export function mountCozyRoomScene(
                   (mugBox.min.z + mugBox.max.z) / 2
                 )
               );
-            }
-            if (hoverId === 'Prop_PetCorner') {
-              const petBox = new THREE.Box3().setFromObject(node);
-              if (!petBox.isEmpty()) {
-                petCornerAnchor = new THREE.Vector3(
-                  (petBox.min.x + petBox.max.x) / 2,
-                  Math.max(0, petBox.min.y),
-                  (petBox.min.z + petBox.max.z) / 2
-                );
-              }
             }
             return;
           }

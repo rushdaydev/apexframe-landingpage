@@ -547,10 +547,6 @@ export const HOTSPOT_CONFIG: Record<
     tooltip: 'About Rushday.dev and licensing FAQ',
     action: { kind: 'modal', modal: 'studio' },
   },
-  Prop_PetCorner: {
-    tooltip: 'Vol. 02 Released: Cozy & Pets (8 rigged dogs & cats)',
-    action: { kind: 'modal', modal: 'packs', section: 'vol2' },
-  },
   Prop_DeskLamp: {
     tooltip: 'Click lamp to switch Day / Night',
     action: { kind: 'toggle-mood' },

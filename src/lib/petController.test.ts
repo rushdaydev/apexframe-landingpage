@@ -6,7 +6,9 @@ import {
   DEFAULT_PET_INTERACTIONS,
   getPetClipsForSpecies,
   isPetSubject,
+  PET_PLAY_DUET_BEATS,
   resolvePetBowlSpec,
+  resolvePetDuetBeatIndex,
 } from './petController';
 
 test('isPetSubject distinguishes pets from human characters', () => {
@@ -87,4 +89,14 @@ test('resolvePetBowlSpec returns exact food and water transforms for Milo and Cu
 
   const miloIdle = resolvePetBowlSpec('milo', 'Idle', DEFAULT_PET_INTERACTIONS);
   assert.equal(miloIdle.kind, 'none');
+});
+
+test('resolvePetDuetBeatIndex cycles smoothly through Milo & Cuking playful beats', () => {
+  assert.equal(PET_PLAY_DUET_BEATS.length, 4);
+  assert.equal(resolvePetDuetBeatIndex(0), 0);
+  assert.equal(resolvePetDuetBeatIndex(3.1), 1);
+  assert.equal(resolvePetDuetBeatIndex(5.7), 2);
+  assert.equal(resolvePetDuetBeatIndex(8.2), 3);
+  // Loops cleanly back to beat 0 after full cycle (10.8s)
+  assert.equal(resolvePetDuetBeatIndex(10.9), 0);
 });

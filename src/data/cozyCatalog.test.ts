@@ -118,7 +118,6 @@ test('resolveHotspotAction maps wooden signposts, characters, pets, and props ac
   assert.deepEqual(resolveHotspotAction('Sign_Cast'), { kind: 'modal', modal: 'cast' });
   assert.deepEqual(resolveHotspotAction('Sign_Free'), { kind: 'modal', modal: 'free-raka' });
   assert.deepEqual(resolveHotspotAction('Sign_Studio'), { kind: 'modal', modal: 'studio' });
-  assert.deepEqual(resolveHotspotAction('Prop_PetCorner'), { kind: 'modal', modal: 'packs', section: 'vol2' });
   assert.deepEqual(resolveHotspotAction('Prop_DeskLamp'), { kind: 'toggle-mood' });
   assert.deepEqual(resolveHotspotAction('Prop_CoffeeMug'), { kind: 'coffee-steam' });
   assert.deepEqual(resolveHotspotAction('Character_Raka'), { kind: 'character', characterId: 'raka' });

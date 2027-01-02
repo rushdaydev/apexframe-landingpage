@@ -38,7 +38,6 @@ test('tiny props (CoffeeMug, Headphones, BobaCup) get exaggerated Sooah hover po
   assert.ok(HOVER_MOTION_PROFILES.Prop_CoffeeMug.scale >= 1.5);
   assert.ok(HOVER_MOTION_PROFILES.Prop_Headphones.scale >= 1.4);
   assert.ok(HOVER_MOTION_PROFILES.Prop_BobaCup.scale >= 1.55);
-  assert.ok(HOVER_MOTION_PROFILES.Prop_PetCorner.liftY >= 0.06);
 });
 
 test('character and pet tooltips appear in overview but stay suppressed during active Rig Lab', () => {
@@ -50,6 +49,6 @@ test('character and pet tooltips appear in overview but stay suppressed during a
   assert.equal(shouldShowHoverTooltip('Character_Lila', true), false);
   assert.equal(shouldShowHoverTooltip('Pet_Milo', true), false);
   assert.equal(shouldShowHoverTooltip('Pet_Cuking', true), false);
-  assert.equal(shouldShowHoverTooltip('Prop_PetCorner', true), true);
-  assert.equal(STAGE_HOTSPOT_IDS.length, 7);
+  assert.equal(shouldShowHoverTooltip('Prop_DeskLamp', true), true);
+  assert.equal(STAGE_HOTSPOT_IDS.length, 6);
 });

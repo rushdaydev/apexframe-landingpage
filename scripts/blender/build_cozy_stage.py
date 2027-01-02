@@ -57,7 +57,6 @@ def build_cozy_room():
         room_props["chair"],
         room_props["lamp"],
         room_props["coffee"],
-        room_props["pet"],
         prop_headphones,
         room_props["clock"],
         room_props["shelf_books"],

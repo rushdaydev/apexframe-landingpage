@@ -16,8 +16,8 @@ export const CAMERA_PRESETS: Record<CameraFocusPreset, CameraPose> = {
   overview: { pos: [7.25, 5.15, 7.25], target: [-0.22, 0.98, 0.12] },
   raka: { pos: [3.35, 1.85, 3.25], target: [0.68, 0.78, 0.52] },
   lila: { pos: [1.55, 2.05, 1.95], target: [-0.62, 0.85, -0.42] },
-  milo: { pos: [2.05, 1.18, 1.05], target: [0.58, 0.28, -0.32] },
-  cuking: { pos: [2.25, 1.05, 0.95], target: [1.08, 0.22, -0.42] },
+  milo: { pos: [2.05, 1.15, 0.52], target: [0.64, 0.28, -0.82] },
+  cuking: { pos: [2.25, 1.05, 0.42], target: [1.08, 0.22, -0.88] },
   signs: { pos: [2.85, 2.4, 4.85], target: [-1.8, 1.45, 2.2] },
   pets: { pos: [3.2, 2.2, 1.6], target: [0.78, 0.4, -0.92] },
 };

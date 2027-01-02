@@ -46,7 +46,6 @@ export const STAGE_HOTSPOT_IDS: readonly HotspotId[] = [
   'Sign_Cast',
   'Sign_Free',
   'Sign_Studio',
-  'Prop_PetCorner',
   'Prop_DeskLamp',
   'Prop_CoffeeMug',
 ] as const;
@@ -94,23 +93,6 @@ export const HOVER_MOTION_PROFILES: Record<HoverTargetId, HoverMotionProfile> = 
   Sign_Cast: SIGN_PROFILE,
   Sign_Free: SIGN_PROFILE,
   Sign_Studio: SIGN_PROFILE,
-
-  Prop_PetCorner: {
-    scale: 1.14,
-    // Kirby-style playful vertical hop
-    liftY: 0.075,
-    rotX: -0.05,
-    rotY: 0.04,
-    rotZ: 0.06,
-    inDuration: 0.42,
-    outDuration: 0.34,
-    inEase: 'back.out(2.0)',
-    outEase: 'power2.out',
-    clickable: true,
-    showTooltip: true,
-    hitboxPad: 0.03,
-    shaderBoost: 0.9,
-  },
 
   Prop_DeskLamp: {
     scale: 1.24,

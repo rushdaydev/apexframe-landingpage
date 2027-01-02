@@ -15,7 +15,6 @@ export type HotspotId =
   | 'Sign_Cast'
   | 'Sign_Free'
   | 'Sign_Studio'
-  | 'Prop_PetCorner'
   | 'Prop_DeskLamp'
   | 'Prop_CoffeeMug'
   | 'Character_Raka'

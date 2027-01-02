@@ -204,9 +204,6 @@ export default function App() {
     (hotspotId: HotspotId) => {
       const action = resolveHotspotAction(hotspotId);
       if (action.kind === 'modal') {
-        if (hotspotId === 'Prop_PetCorner') {
-          sceneApiRef.current?.focusCamera('pets');
-        }
         handleOpenModal(action.modal, action.section);
         return;
       }

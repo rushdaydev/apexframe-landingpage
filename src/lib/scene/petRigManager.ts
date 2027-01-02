@@ -4,7 +4,9 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import {
   applyPetExpressionPreset,
   DEFAULT_PET_CLIPS,
+  PET_PLAY_DUET_BEATS,
   resolvePetBowlSpec,
+  resolvePetDuetBeatIndex,
   type PetInteractionsConfig,
 } from '@/lib/petController';
 import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
@@ -22,6 +24,9 @@ type ManagedPet = {
   currentAction: THREE.AnimationAction | null;
   currentClipName: string;
   activeExpression: string;
+  duetRotY: number;
+  labRotY: number;
+  targetRotY: number;
 };
 
 type PetRigManagerOptions = {
@@ -107,8 +112,9 @@ function buildPetBowlInstance(
 
 /**
  * Owns Milo (Golden Retriever) and Cuking (Calico Cat) inside the cozy room,
- * including AnimationMixers, synced facial expression presets, and pop-up
- * food/water bowls driven by interactions.json.
+ * including a synchronized playful duet when resting, Live Rig Lab controls,
+ * synced facial expression presets, and pop-up food/water bowls driven by
+ * interactions.json.
  */
 export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   const {
@@ -123,6 +129,9 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
 
   const pets = new Map<PetId, ManagedPet>();
   let interactionsConfig: PetInteractionsConfig | null = null;
+  let duetActive = true;
+  let duetElapsedSec = 0;
+  let activeDuetBeat = -1;
 
   function setBowlVisible(
     bowl: THREE.Group,
@@ -223,6 +232,23 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     syncPetBowls(pet, clip.name);
   }
 
+  function applyDuetBeat(beatIdx: number, fadeSec = 0.3) {
+    const beat = PET_PLAY_DUET_BEATS[beatIdx] ?? PET_PLAY_DUET_BEATS[0];
+    const milo = pets.get('milo');
+    const cuking = pets.get('cuking');
+    if (milo) {
+      milo.activeExpression = beat.milo.expression;
+      milo.targetRotY = milo.duetRotY;
+      playClipInternal(milo, beat.milo.clip, fadeSec);
+    }
+    if (cuking) {
+      cuking.activeExpression = beat.cuking.expression;
+      cuking.targetRotY = cuking.duetRotY;
+      playClipInternal(cuking, beat.cuking.clip, fadeSec);
+    }
+    activeDuetBeat = beatIdx;
+  }
+
   return {
     mountPets(payload) {
       interactionsConfig = payload.interactions;
@@ -232,14 +258,15 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         species: PetSpecies,
         gltf: GLTF,
         homePos: THREE.Vector3,
-        homeRotY: number,
+        duetRotY: number,
+        labRotY: number,
         hotspotId: HotspotId,
         shadowRadius: number
       ): ManagedPet => {
         const holder = new THREE.Group();
         holder.name = hotspotId;
         holder.position.copy(homePos);
-        holder.rotation.y = homeRotY;
+        holder.rotation.y = duetRotY;
         holder.userData.hoverId = hotspotId;
 
         const model = gltf.scene;
@@ -296,27 +323,33 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
           clips,
           currentAction: null,
           currentClipName: DEFAULT_PET_CLIPS[id],
-          activeExpression: id === 'milo' ? 'Happy' : 'Neutral',
+          activeExpression: 'Happy',
+          duetRotY,
+          labRotY,
+          targetRotY: duetRotY,
         };
       };
 
       const anchor = payload.petCornerAnchor;
       const miloHome = new THREE.Vector3(
-        anchor.x - 0.22,
+        anchor.x - 0.16,
         anchor.y,
-        anchor.z + 0.56
+        anchor.z + 0.08
       );
       const cukingHome = new THREE.Vector3(
-        anchor.x + 0.3,
+        anchor.x + 0.36,
         anchor.y,
-        anchor.z + 0.48
+        anchor.z + 0.04
       );
 
+      // Face toward each other in a 3/4 view during the playful duet,
+      // and turn forward toward the camera when inspected in Live Rig Lab.
       const milo = setupOne(
         'milo',
         'dog',
         payload.miloGltf,
         miloHome,
+        Math.PI * 0.34,
         Math.PI * 0.16,
         'Pet_Milo',
         0.31
@@ -326,6 +359,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         'cat',
         payload.cukingGltf,
         cukingHome,
+        -Math.PI * 0.32,
         -Math.PI * 0.16,
         'Pet_Cuking',
         0.24
@@ -334,11 +368,19 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       pets.set('milo', milo);
       pets.set('cuking', cuking);
 
-      playClipInternal(milo, DEFAULT_PET_CLIPS.milo, 0);
-      playClipInternal(cuking, DEFAULT_PET_CLIPS.cuking, 0);
+      duetActive = true;
+      duetElapsedSec = 0;
+      if (prefersReducedMotion) {
+        playClipInternal(milo, 'Wag_Tail', 0);
+        playClipInternal(cuking, 'Tail_Flick', 0);
+        activeDuetBeat = 0;
+      } else {
+        applyDuetBeat(0, 0);
+      }
     },
 
     playClip(petId, clipName) {
+      duetActive = false;
       const pet = pets.get(petId);
       if (!pet) return;
       playClipInternal(pet, clipName, 0.24);
@@ -357,30 +399,60 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     },
 
     enterLab(petId) {
+      duetActive = false;
+      const activePet = pets.get(petId);
+      if (activePet) {
+        activePet.targetRotY = activePet.labRotY;
+      }
       const inactiveId: PetId = petId === 'milo' ? 'cuking' : 'milo';
       const inactivePet = pets.get(inactiveId);
-      if (
-        inactivePet &&
-        inactivePet.currentClipName !== DEFAULT_PET_CLIPS[inactiveId]
-      ) {
-        playClipInternal(inactivePet, DEFAULT_PET_CLIPS[inactiveId], 0.28);
+      if (inactivePet) {
+        inactivePet.targetRotY = inactivePet.duetRotY;
+        const calmClip = inactiveId === 'milo' ? 'Wag_Tail' : 'Sit_Idle';
+        if (inactivePet.currentClipName !== calmClip) {
+          playClipInternal(inactivePet, calmClip, 0.28);
+        }
       }
       return petId;
     },
 
     resetToResting() {
-      for (const [id, pet] of pets.entries()) {
-        if (pet.currentClipName !== DEFAULT_PET_CLIPS[id]) {
-          playClipInternal(pet, DEFAULT_PET_CLIPS[id], 0.3);
-        } else {
-          syncPetBowls(pet, DEFAULT_PET_CLIPS[id]);
+      duetActive = true;
+      duetElapsedSec = 0;
+      if (prefersReducedMotion) {
+        const milo = pets.get('milo');
+        const cuking = pets.get('cuking');
+        if (milo) {
+          milo.targetRotY = milo.duetRotY;
+          playClipInternal(milo, 'Wag_Tail', 0.3);
         }
+        if (cuking) {
+          cuking.targetRotY = cuking.duetRotY;
+          playClipInternal(cuking, 'Tail_Flick', 0.3);
+        }
+        return;
       }
+      applyDuetBeat(0, 0.32);
     },
 
     update(dt) {
+      if (duetActive && !prefersReducedMotion && pets.size > 0) {
+        duetElapsedSec += dt;
+        const nextBeat = resolvePetDuetBeatIndex(duetElapsedSec);
+        if (nextBeat !== activeDuetBeat) {
+          applyDuetBeat(nextBeat, 0.28);
+        }
+      }
+
+      const lambda = 7.5;
       for (const pet of pets.values()) {
         pet.mixer.update(dt);
+        pet.holder.rotation.y = THREE.MathUtils.damp(
+          pet.holder.rotation.y,
+          pet.targetRotY,
+          lambda,
+          dt
+        );
       }
     },
 
