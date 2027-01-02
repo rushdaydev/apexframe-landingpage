@@ -174,6 +174,7 @@ export function mountCozyRoomScene(
   renderer.shadowMap.enabled = false;
   renderer.domElement.className =
     'block h-full w-full touch-none select-none cursor-grab active:cursor-grabbing';
+  renderer.domElement.dataset.cozyCursor = 'grab';
   renderer.domElement.setAttribute('role', 'img');
   renderer.domElement.setAttribute(
     'aria-label',

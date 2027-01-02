@@ -32,6 +32,10 @@
   --hud-border: rgba(212, 195, 184, 0.85);
   --scrollbar-thumb: rgba(186, 159, 138, 0.68);
   --scrollbar-thumb-hover: rgba(217, 119, 6, 0.85);
+  --cursor-default: url("/cursors/clay-arrow.svg") 5 4, default;
+  --cursor-pointer: url("/cursors/clay-pointer.svg") 12 4, pointer;
+  --cursor-grab: url("/cursors/clay-grab.svg") 16 14, grab;
+  --cursor-grabbing: url("/cursors/clay-grabbing.svg") 16 15, grabbing;
 }
 
 /* Cozy Universe Night Theme (Twilight Plum + Warm Lantern Gold) */
@@ -265,6 +269,35 @@
 
 .cozy-scrollbar::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* Custom Clay SVG Cursors (desktop fine pointers only — zero lag) */
+@media (pointer: fine) {
+  html,
+  body {
+    cursor: var(--cursor-default);
+  }
+
+  a,
+  button:not(:disabled),
+  [role="button"],
+  .cursor-pointer {
+    cursor: var(--cursor-pointer);
+  }
+
+  .cursor-grab,
+  canvas[data-cozy-cursor="grab"] {
+    cursor: var(--cursor-grab);
+  }
+
+  .cursor-grab:active,
+  canvas[data-cozy-cursor="grab"]:active {
+    cursor: var(--cursor-grabbing);
+  }
+
+  canvas[data-cozy-cursor="pointer"] {
+    cursor: var(--cursor-pointer);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
