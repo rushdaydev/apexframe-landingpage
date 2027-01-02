@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import type { PetStoryReaction } from '@/lib/characterController';
+import {
+  V11_RAKA_CUKING_PAIRS,
+  V11_RAKA_MILO_PAIRS,
+  type PetStoryReaction,
+} from '@/lib/characterController';
 import {
   applyPetExpressionPreset,
   DEFAULT_PET_CLIPS,
@@ -61,6 +65,7 @@ export type PetMountPayload = {
 
 export type PetRigManager = {
   mountPets: (payload: PetMountPayload) => void;
+  registerExtraClips: (clips: readonly THREE.AnimationClip[]) => void;
   playClip: (petId: PetId, clipName: string) => void;
   setExpression: (petId: PetId, presetId: string) => void;
   enterLab: (petId: PetId) => CameraFocusPreset;
@@ -69,6 +74,28 @@ export type PetRigManager = {
   update: (dt: number, storyReaction?: PetStoryReaction) => void;
   dispose: () => void;
 };
+
+const FEED_PUSH_START_SEC = 33 / 24;
+const FEED_PUSH_DURATION_SEC = (47 - 33) / 24;
+const FEED_EAT_START_SEC = 48 / 24;
+const FEED_EAT_BLEND_SEC = 8 / 24;
+const FEED_BOWL_TRAVEL_M = 0.059;
+const FEED_CYCLE_SEC = 4.0;
+
+function resolvePairedPetYaw(
+  pairId: Exclude<PairedInteractionId, 'throw-ball'>
+): number {
+  if (
+    pairId === 'pet-head' ||
+    pairId === 'shake-paw' ||
+    pairId === 'feed-pet'
+  ) {
+    const spec = V11_RAKA_MILO_PAIRS[pairId];
+    return spec.pairYaw + spec.petLocalYaw;
+  }
+  const spec = V11_RAKA_CUKING_PAIRS[pairId];
+  return spec.pairYaw + spec.petLocalYaw;
+}
 
 function adaptPetMaterials(
   root: THREE.Object3D,
@@ -123,9 +150,8 @@ function buildPetBowlInstance(
 
 /**
  * Owns Milo (Golden Retriever) and Cuking (Calico Cat) inside the cozy room,
- * including a synchronized playful duet when resting, Live Rig Lab controls,
- * synced facial expression presets, and pop-up food/water bowls driven by
- * interactions.json.
+ * including dynamic playful duets, synced v1.1 paired interactions, Live Rig
+ * Lab controls, expression presets, and interactions.json feeding bowls.
  */
 export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   const {
@@ -146,6 +172,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   let activeDuetBeat = -1;
   let activeStoryReaction: PetStoryReaction = 'duet';
   let pairedLabPair: PairedInteractionId | null = null;
+
   let feedTimerSec = 0;
   let feedEatTriggered = false;
   let feedTargetPet: PetId = 'milo';
@@ -258,6 +285,73 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     }
   }
 
+  function startFeedBowlSlide(
+    petId: PetId,
+    fadeSec: number,
+    snapTransform: boolean
+  ) {
+    feedTimerSec = 0;
+    feedEatTriggered = false;
+    feedTargetPet = petId;
+
+    const pet = pets.get(petId);
+    if (!pet) return;
+
+    const yaw = resolvePairedPetYaw(
+      petId === 'milo' ? 'feed-pet' : 'feed-cuking'
+    );
+    pet.activeExpression = 'Happy';
+    pet.targetRotY = yaw;
+    if (snapTransform) {
+      pet.holder.rotation.y = yaw;
+    }
+
+    playClipInternal(pet, 'Idle', fadeSec, true);
+    const eatSpec = resolvePetBowlSpec(
+      petId,
+      'Eat',
+      interactionsConfig ?? undefined
+    );
+    if (eatSpec.kind === 'food') {
+      feedBowlBaseZ = eatSpec.position[2];
+      pet.foodBowl.position.set(
+        eatSpec.position[0],
+        eatSpec.position[1],
+        feedBowlBaseZ + FEED_BOWL_TRAVEL_M
+      );
+      pet.foodBowl.rotation.y = eatSpec.yaw;
+      setBowlVisible(pet.foodBowl, true, eatSpec.scale, snapTransform);
+      setBowlVisible(pet.waterBowl, false, [1, 1, 1], snapTransform);
+    }
+  }
+
+  function stepFeedBowlSlide(dt: number, loopCycle: boolean) {
+    feedTimerSec = loopCycle
+      ? (feedTimerSec + dt) % FEED_CYCLE_SEC
+      : feedTimerSec + dt;
+    const eater = pets.get(feedTargetPet);
+    if (!eater) return;
+
+    const rawT = (feedTimerSec - FEED_PUSH_START_SEC) / FEED_PUSH_DURATION_SEC;
+    const clampedT = Math.max(0, Math.min(1, rawT));
+    const smoothT = clampedT * clampedT * (3 - 2 * clampedT);
+    eater.foodBowl.position.z =
+      feedBowlBaseZ + FEED_BOWL_TRAVEL_M * (1 - smoothT);
+
+    if (loopCycle && feedTimerSec < FEED_EAT_START_SEC) {
+      if (feedEatTriggered) {
+        feedEatTriggered = false;
+        playClipInternal(eater, 'Idle', 0.2, true);
+      }
+      return;
+    }
+
+    if (!feedEatTriggered && feedTimerSec >= FEED_EAT_START_SEC) {
+      feedEatTriggered = true;
+      playClipInternal(eater, 'Eat', FEED_EAT_BLEND_SEC, true);
+    }
+  }
+
   function applyDuetBeat(beatIdx: number, fadeSec = 0.3) {
     const beat = PET_PLAY_DUET_BEATS[beatIdx] ?? PET_PLAY_DUET_BEATS[0];
     const milo = pets.get('milo');
@@ -283,38 +377,28 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   ) {
     const milo = pets.get('milo');
     const cuking = pets.get('cuking');
-    if (reaction === 'pet-head') {
-      if (milo) {
-        milo.activeExpression = 'Happy';
-        milo.targetRotY = 1.025;
-        playClipInternal(
-          milo,
-          milo.clips.has('Receive_Pet') ? 'Receive_Pet' : 'Sit_Idle',
-          fadeSec
-        );
-      }
-      if (cuking) {
-        cuking.activeExpression = 'Curious';
-        cuking.targetRotY = cuking.greetRotY;
-        playClipInternal(cuking, 'Look_Up', fadeSec);
-      }
-      return;
-    }
 
-    if (reaction === 'shake-paw') {
+    if (reaction === 'pet-head' || reaction === 'shake-paw') {
       if (milo) {
         milo.activeExpression = 'Happy';
-        milo.targetRotY = 0.454;
+        milo.targetRotY = resolvePairedPetYaw(reaction);
+        const preferred = reaction === 'pet-head' ? 'Receive_Pet' : 'Give_Paw';
+        const fallback = reaction === 'pet-head' ? 'Sit_Idle' : 'Paw';
         playClipInternal(
           milo,
-          milo.clips.has('Give_Paw') ? 'Give_Paw' : 'Paw',
+          milo.clips.has(preferred) ? preferred : fallback,
           fadeSec
         );
       }
       if (cuking) {
-        cuking.activeExpression = 'Happy';
+        cuking.activeExpression =
+          reaction === 'pet-head' ? 'Curious' : 'Happy';
         cuking.targetRotY = cuking.greetRotY;
-        playClipInternal(cuking, 'Meow', fadeSec);
+        playClipInternal(
+          cuking,
+          reaction === 'pet-head' ? 'Look_Up' : 'Meow',
+          fadeSec
+        );
       }
       return;
     }
@@ -322,7 +406,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     if (reaction === 'chat-cuking') {
       if (cuking) {
         cuking.activeExpression = 'Happy';
-        cuking.targetRotY = 0.58;
+        cuking.targetRotY = resolvePairedPetYaw('chat-cuking');
         playClipInternal(cuking, 'Knead', fadeSec);
       }
       if (milo) {
@@ -334,30 +418,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     }
 
     if (reaction === 'feed-cuking') {
-      feedTimerSec = 0;
-      feedEatTriggered = false;
-      feedTargetPet = 'cuking';
-      if (cuking) {
-        cuking.activeExpression = 'Happy';
-        cuking.targetRotY = 0.149;
-        playClipInternal(cuking, 'Idle', fadeSec);
-        const eatSpec = resolvePetBowlSpec(
-          'cuking',
-          'Eat',
-          interactionsConfig ?? undefined
-        );
-        if (eatSpec.kind === 'food') {
-          feedBowlBaseZ = eatSpec.position[2];
-          cuking.foodBowl.position.set(
-            eatSpec.position[0],
-            eatSpec.position[1],
-            feedBowlBaseZ + 0.059
-          );
-          cuking.foodBowl.rotation.y = eatSpec.yaw;
-          setBowlVisible(cuking.foodBowl, true, eatSpec.scale);
-          setBowlVisible(cuking.waterBowl, false);
-        }
-      }
+      startFeedBowlSlide('cuking', fadeSec, false);
       if (milo) {
         milo.activeExpression = 'Curious';
         milo.targetRotY = milo.duetRotY;
@@ -366,33 +427,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       return;
     }
 
-    // feed-pet (README step 6): slide food bowl forward over pushFrames [33, 47]
-    // (1.375s..1.958s, travel 0.059m) while Milo waits in Idle, then blend into Eat
-    // at startFrame 48 (2.0s) over 8 frames (0.33s).
-    feedTimerSec = 0;
-    feedEatTriggered = false;
-    feedTargetPet = 'milo';
-    if (milo) {
-      milo.activeExpression = 'Happy';
-      milo.targetRotY = 0.229;
-      playClipInternal(milo, 'Idle', fadeSec);
-      const eatSpec = resolvePetBowlSpec(
-        'milo',
-        'Eat',
-        interactionsConfig ?? undefined
-      );
-      if (eatSpec.kind === 'food') {
-        feedBowlBaseZ = eatSpec.position[2];
-        milo.foodBowl.position.set(
-          eatSpec.position[0],
-          eatSpec.position[1],
-          feedBowlBaseZ + 0.059
-        );
-        milo.foodBowl.rotation.y = eatSpec.yaw;
-        setBowlVisible(milo.foodBowl, true, eatSpec.scale);
-        setBowlVisible(milo.waterBowl, false);
-      }
-    }
+    startFeedBowlSlide('milo', fadeSec, false);
     if (cuking) {
       cuking.activeExpression = 'Curious';
       cuking.targetRotY = cuking.greetRotY;
@@ -497,8 +532,6 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         anchor.z + 0.04
       );
 
-      // Face toward each other in a 3/4 view during the playful duet,
-      // turn toward Raka when he visits, and face camera in Live Rig Lab.
       const milo = setupOne(
         'milo',
         'dog',
@@ -539,6 +572,16 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         activeDuetBeat = 0;
       } else {
         applyDuetBeat(pickNextPetDuetBeatIndex(-1), 0);
+      }
+    },
+
+    registerExtraClips(clips) {
+      const milo = pets.get('milo');
+      if (!milo) return;
+      for (const extraClip of clips) {
+        if (!milo.clips.has(extraClip.name)) {
+          milo.clips.set(extraClip.name, extraClip);
+        }
       }
     },
 
@@ -586,13 +629,10 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       duetActive = false;
       pairedLabPair = pairId;
       activeStoryReaction = 'duet';
-      feedTimerSec = 0;
-      feedEatTriggered = false;
 
       const milo = pets.get('milo');
       const cuking = pets.get('cuking');
 
-      // Handle Cuking paired showcase modes
       if (
         pairId === 'feed-cuking' ||
         pairId === 'chat-cuking' ||
@@ -611,44 +651,20 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         cuking.targetPos.copy(cuking.homePos);
         cuking.holder.position.copy(cuking.homePos);
 
-        if (pairId === 'chat-cuking') {
-          cuking.targetRotY = 0.58;
-          cuking.holder.rotation.y = 0.58;
-          cuking.activeExpression = 'Happy';
-          playClipInternal(cuking, 'Knead', 0);
+        if (pairId === 'feed-cuking') {
+          startFeedBowlSlide('cuking', 0, true);
           return;
         }
 
-        if (pairId === 'play-cuking') {
-          cuking.targetRotY = 0.5;
-          cuking.holder.rotation.y = 0.5;
-          cuking.activeExpression = 'Happy';
-          playClipInternal(cuking, 'Pounce', 0);
-          return;
-        }
-
-        // feed-cuking: exact Raka-Oyen/Feed_Pet bowl slide + Eat at frame 48
-        feedTargetPet = 'cuking';
-        cuking.targetRotY = 0.149;
-        cuking.holder.rotation.y = 0.149;
+        const yaw = resolvePairedPetYaw(pairId);
+        cuking.targetRotY = yaw;
+        cuking.holder.rotation.y = yaw;
         cuking.activeExpression = 'Happy';
-        playClipInternal(cuking, 'Idle', 0);
-        const eatSpec = resolvePetBowlSpec(
-          'cuking',
-          'Eat',
-          interactionsConfig ?? undefined
+        playClipInternal(
+          cuking,
+          pairId === 'chat-cuking' ? 'Knead' : 'Pounce',
+          0
         );
-        if (eatSpec.kind === 'food') {
-          feedBowlBaseZ = eatSpec.position[2];
-          cuking.foodBowl.position.set(
-            eatSpec.position[0],
-            eatSpec.position[1],
-            feedBowlBaseZ + 0.059
-          );
-          cuking.foodBowl.rotation.y = eatSpec.yaw;
-          setBowlVisible(cuking.foodBowl, true, eatSpec.scale, true);
-          setBowlVisible(cuking.waterBowl, false, [1, 1, 1], true);
-        }
         return;
       }
 
@@ -657,17 +673,13 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         cuking.targetRotY = cuking.greetRotY;
         playClipInternal(cuking, 'Sit_Idle', 0.25);
       }
-
       if (!milo) return;
-      feedTargetPet = 'milo';
-
       if (milo.currentAction) {
         milo.currentAction.stop();
         milo.currentAction = null;
       }
 
       if (pairId === 'throw-ball') {
-        // Pair-local pet start [0.3, 0, 0.64] rotated by pairYaw=0.62 from Raka (-0.08, 0, -0.45)
         const c = Math.cos(0.62);
         const s = Math.sin(0.62);
         milo.targetPos.set(
@@ -690,51 +702,18 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       milo.targetPos.copy(milo.homePos);
       milo.holder.position.copy(milo.homePos);
 
-      if (pairId === 'pet-head') {
-        milo.targetRotY = 1.025;
-        milo.holder.rotation.y = 1.025;
-        milo.activeExpression = 'Happy';
-        playClipInternal(
-          milo,
-          milo.clips.has('Receive_Pet') ? 'Receive_Pet' : 'Sit_Idle',
-          0
-        );
+      if (pairId === 'feed-pet') {
+        startFeedBowlSlide('milo', 0, true);
         return;
       }
 
-      if (pairId === 'shake-paw') {
-        milo.targetRotY = 0.454;
-        milo.holder.rotation.y = 0.454;
-        milo.activeExpression = 'Happy';
-        playClipInternal(
-          milo,
-          milo.clips.has('Give_Paw') ? 'Give_Paw' : 'Paw',
-          0
-        );
-        return;
-      }
-
-      // feed-pet: start in Idle with bowl pulled back +0.059m, push over f33..47, Eat at f48
-      milo.targetRotY = 0.229;
-      milo.holder.rotation.y = 0.229;
+      const yaw = resolvePairedPetYaw(pairId);
+      milo.targetRotY = yaw;
+      milo.holder.rotation.y = yaw;
       milo.activeExpression = 'Happy';
-      playClipInternal(milo, 'Idle', 0);
-      const eatSpec = resolvePetBowlSpec(
-        'milo',
-        'Eat',
-        interactionsConfig ?? undefined
-      );
-      if (eatSpec.kind === 'food') {
-        feedBowlBaseZ = eatSpec.position[2];
-        milo.foodBowl.position.set(
-          eatSpec.position[0],
-          eatSpec.position[1],
-          feedBowlBaseZ + 0.059
-        );
-        milo.foodBowl.rotation.y = eatSpec.yaw;
-        setBowlVisible(milo.foodBowl, true, eatSpec.scale, true);
-        setBowlVisible(milo.waterBowl, false, [1, 1, 1], true);
-      }
+      const preferred = pairId === 'pet-head' ? 'Receive_Pet' : 'Give_Paw';
+      const fallback = pairId === 'pet-head' ? 'Sit_Idle' : 'Paw';
+      playClipInternal(milo, milo.clips.has(preferred) ? preferred : fallback, 0);
     },
 
     resetToResting() {
@@ -763,24 +742,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
 
     update(dt, storyReaction = 'duet') {
       if (pairedLabPair === 'feed-pet' || pairedLabPair === 'feed-cuking') {
-        feedTimerSec = (feedTimerSec + dt) % 4.0;
-        const eater = pets.get(feedTargetPet);
-        if (eater) {
-          const rawT = (feedTimerSec - 33 / 24) / ((47 - 33) / 24);
-          const clampedT = Math.max(0, Math.min(1, rawT));
-          const smoothT = clampedT * clampedT * (3 - 2 * clampedT);
-          eater.foodBowl.position.z = feedBowlBaseZ + 0.059 * (1 - smoothT);
-
-          if (feedTimerSec < 48 / 24) {
-            if (feedEatTriggered) {
-              feedEatTriggered = false;
-              playClipInternal(eater, 'Idle', 0.2, true);
-            }
-          } else if (!feedEatTriggered) {
-            feedEatTriggered = true;
-            playClipInternal(eater, 'Eat', 8 / 24, true);
-          }
-        }
+        stepFeedBowlSlide(dt, true);
       } else if (duetActive && !prefersReducedMotion && pets.size > 0) {
         if (storyReaction !== 'duet') {
           if (storyReaction !== activeStoryReaction) {
@@ -791,22 +753,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
             storyReaction === 'feed-pet' ||
             storyReaction === 'feed-cuking'
           ) {
-            feedTimerSec += dt;
-            const eater = pets.get(feedTargetPet);
-            if (eater) {
-              // Smoothstep bowl push across frames 33..47 (1.375s..1.958s)
-              const rawT = (feedTimerSec - 33 / 24) / ((47 - 33) / 24);
-              const clampedT = Math.max(0, Math.min(1, rawT));
-              const smoothT = clampedT * clampedT * (3 - 2 * clampedT);
-              eater.foodBowl.position.z =
-                feedBowlBaseZ + 0.059 * (1 - smoothT);
-            }
-            if (!feedEatTriggered && feedTimerSec >= 48 / 24) {
-              feedEatTriggered = true;
-              if (eater) {
-                playClipInternal(eater, 'Eat', 8 / 24, true);
-              }
-            }
+            stepFeedBowlSlide(dt, false);
           }
         } else {
           if (activeStoryReaction !== 'duet') {

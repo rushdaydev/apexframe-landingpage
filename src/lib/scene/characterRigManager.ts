@@ -21,17 +21,10 @@ import {
   type SavedOutfitColors,
 } from '@/lib/characterController';
 import {
-  applyLookPhoneClearance,
-  buildSocketPropInstance,
   createFutonProp,
   createStoolProp,
-  findHandLeftBone,
-  hasExistingHandProp,
-  resolveClearanceCharacterKey,
   resolveClipPropSpec,
   sampleFetchBallFrame,
-  type PhoneClearanceConfig,
-  type PropBindingsConfig,
   type ThrowBallTrackConfig,
 } from '@/lib/rigLabProps';
 import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
@@ -50,8 +43,6 @@ type ManagedCharacter = {
   floorPropsGroup: THREE.Group;
   stoolProp: THREE.Group;
   futonProp: THREE.Group;
-  phoneProp: THREE.Group | null;
-  coffeeProp: THREE.Group | null;
   fetchBallProp: THREE.Group | null;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
@@ -80,11 +71,7 @@ type CharacterRigManagerOptions = {
 export type CharacterMountPayload = {
   rakaGltf: GLTF;
   lilaGltf: GLTF;
-  phoneScene: THREE.Object3D;
-  mugScene: THREE.Object3D;
   fetchBallScene: THREE.Object3D;
-  propBindings: PropBindingsConfig;
-  phoneClearance: PhoneClearanceConfig | null;
   throwBallTrack: ThrowBallTrackConfig | null;
   spotLila: THREE.Vector3;
   spotRaka: THREE.Vector3;
@@ -246,8 +233,6 @@ export function createCharacterRigManager(
       char.futonProp,
       !keepLilaOnDeskChair && spec.floorProp === 'futon'
     );
-    setLabPropVisible(char.phoneProp, spec.handProp === 'phone', true);
-    setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee', true);
     if (char.fetchBallProp) {
       char.fetchBallProp.visible = clipName === 'Throw_Ball';
     }
@@ -464,33 +449,6 @@ export function createCharacterRigManager(
         floorPropsGroup.add(stoolProp, futonProp);
         scene.add(floorPropsGroup);
 
-        const handLeftSocket = findHandLeftBone(
-          model,
-          payload.propBindings.boneNames
-        );
-        const socketTarget: THREE.Object3D = handLeftSocket ?? holder;
-
-        const phoneProp = hasExistingHandProp(model, 'phone')
-          ? null
-          : buildSocketPropInstance(
-              payload.phoneScene,
-              'phone',
-              ownedMaterials,
-              characterMaterials,
-              payload.propBindings.transforms.phone
-            );
-        const coffeeProp = hasExistingHandProp(model, 'coffee')
-          ? null
-          : buildSocketPropInstance(
-              payload.mugScene,
-              'coffee',
-              ownedMaterials,
-              characterMaterials,
-              payload.propBindings.transforms.coffee
-            );
-        if (phoneProp) socketTarget.add(phoneProp);
-        if (coffeeProp) socketTarget.add(coffeeProp);
-
         const fetchBallProp = new THREE.Group();
         fetchBallProp.name = `${hotspotId}_FetchBall`;
         const ballClone = payload.fetchBallScene.clone(true);
@@ -502,19 +460,9 @@ export function createCharacterRigManager(
         opts.onRegisterCharacterHover(hotspotId, holder);
 
         const mixer = new THREE.AnimationMixer(model);
-        const clearanceKey = resolveClearanceCharacterKey(id);
-        const hasEmbeddedProps = hasExistingHandProp(model, 'phone');
         const clips = new Map<string, THREE.AnimationClip>();
         for (const rawClip of gltf.animations) {
-          const rootClean = sanitizeRootMotionClip(rawClip);
-          // README v1.1: phone-clearance corrections apply only to clean v1.0 rigs.
-          const finalClip = hasEmbeddedProps
-            ? rootClean
-            : applyLookPhoneClearance(
-                rootClean,
-                clearanceKey,
-                payload.phoneClearance
-              );
+          const finalClip = sanitizeRootMotionClip(rawClip);
           clips.set(finalClip.name, finalClip);
         }
 
@@ -526,8 +474,6 @@ export function createCharacterRigManager(
           floorPropsGroup,
           stoolProp,
           futonProp,
-          phoneProp,
-          coffeeProp,
           fetchBallProp,
           mixer,
           clips,
@@ -847,8 +793,6 @@ export function createCharacterRigManager(
       for (const char of characters.values()) {
         gsap.killTweensOf(char.stoolProp.scale);
         gsap.killTweensOf(char.futonProp.scale);
-        if (char.phoneProp) gsap.killTweensOf(char.phoneProp.scale);
-        if (char.coffeeProp) gsap.killTweensOf(char.coffeeProp.scale);
         char.mixer.stopAllAction();
       }
     },

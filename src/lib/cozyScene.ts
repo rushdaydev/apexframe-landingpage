@@ -22,13 +22,8 @@ import {
   WATER_BOWL_GLB_URL,
 } from '@/lib/petController';
 import {
-  COFFEE_MUG_GLB_URL,
-  DEFAULT_PROP_BINDINGS_CONFIG,
   FETCH_BALL_GLB_URL,
-  loadPhoneClearanceConfig,
-  loadPropBindingsConfig,
   loadThrowBallTrackConfig,
-  PHONE_GLB_URL,
 } from '@/lib/rigLabProps';
 import { createAmbientEffects } from '@/lib/scene/ambientEffects';
 import {
@@ -341,7 +336,7 @@ export function mountCozyRoomScene(
   const texLoader = new THREE.TextureLoader();
   const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
-  const totalSteps = 21;
+  const totalSteps = 16;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -388,11 +383,11 @@ export function mountCozyRoomScene(
       }
     ),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.raka.modelUrl).then((g) => {
-      reportStep('Loading Raka (26 clips)...');
+      reportStep('Loading Raka (30 clips)...');
       return g;
     }),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.lila.modelUrl).then((g) => {
-      reportStep('Loading Lila (26 clips)...');
+      reportStep('Loading Lila (30 clips)...');
       return g;
     }),
     loadGltf(gltfLoader, SHOWCASE_PETS.milo.modelUrl).then((g) => {
@@ -415,32 +410,12 @@ export function mountCozyRoomScene(
       reportStep('Loading pet feeding profiles...');
       return res.data ?? DEFAULT_PET_INTERACTIONS;
     }),
-    loadMiloExtraClips().then((res) => {
-      reportStep('Loading paired Milo clips...');
-      return res.data ?? [];
-    }),
-    loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
-      reportStep('Loading hand props...');
-      return g;
-    }),
-    loadGltf(gltfLoader, COFFEE_MUG_GLB_URL).then((g) => {
-      reportStep('Loading coffee mug prop...');
-      return g;
-    }),
     loadGltf(gltfLoader, FETCH_BALL_GLB_URL).then((g) => {
       reportStep('Loading fetch ball prop...');
       return g;
     }),
-    loadPropBindingsConfig().then((res) => {
-      reportStep('Setting up hand sockets...');
-      return res.data ?? DEFAULT_PROP_BINDINGS_CONFIG;
-    }),
-    loadPhoneClearanceConfig().then((res) => {
-      reportStep('Finishing character setup...');
-      return res.data;
-    }),
     loadThrowBallTrackConfig().then((res) => {
-      reportStep('Loading fetch ball arc...');
+      reportStep('Finishing studio setup...');
       return res.data;
     }),
   ])
@@ -460,12 +435,7 @@ export function mountCozyRoomScene(
         foodBowlGltf,
         waterBowlGltf,
         petInteractions,
-        miloExtraClips,
-        phoneGltf,
-        mugGltf,
         fetchBallGltf,
-        propBindings,
-        phoneClearance,
         throwBallTrack,
       ]) => {
         if (disposed) {
@@ -482,8 +452,6 @@ export function mountCozyRoomScene(
           disposeObjectTree(cukingGltf.scene);
           disposeObjectTree(foodBowlGltf.scene);
           disposeObjectTree(waterBowlGltf.scene);
-          disposeObjectTree(phoneGltf.scene);
-          disposeObjectTree(mugGltf.scene);
           disposeObjectTree(fetchBallGltf.scene);
           return;
         }
@@ -502,8 +470,6 @@ export function mountCozyRoomScene(
           cukingGltf.scene,
           foodBowlGltf.scene,
           waterBowlGltf.scene,
-          phoneGltf.scene,
-          mugGltf.scene,
           fetchBallGltf.scene
         );
 
@@ -647,11 +613,7 @@ export function mountCozyRoomScene(
         characterManager.mountCharacters({
           rakaGltf,
           lilaGltf,
-          phoneScene: phoneGltf.scene,
-          mugScene: mugGltf.scene,
           fetchBallScene: fetchBallGltf.scene,
-          propBindings,
-          phoneClearance,
           throwBallTrack,
           spotLila,
           spotRaka,
@@ -663,7 +625,7 @@ export function mountCozyRoomScene(
         petManager.mountPets({
           miloGltf,
           cukingGltf,
-          miloExtraClips,
+          miloExtraClips: [],
           foodBowlScene: foodBowlGltf.scene,
           waterBowlScene: waterBowlGltf.scene,
           interactions: petInteractions,
@@ -676,6 +638,13 @@ export function mountCozyRoomScene(
         lastNow = performance.now();
         renderOnce();
         callbacks.onReady?.();
+
+        // Defer 912 KB paired Milo clips until after initial room render
+        void loadMiloExtraClips().then((res) => {
+          if (!disposed && res.data && res.data.length > 0) {
+            petManager.registerExtraClips(res.data);
+          }
+        });
 
         if (!prefersReducedMotion) {
           const overview = getResponsivePreset('overview', camera.aspect);

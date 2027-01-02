@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import {
-  HAND_SOCKET_TRANSFORMS,
-  type SocketTransform,
-} from '@/lib/props/propBindings';
 
 function makeClayMat(
   color: string,
@@ -176,55 +172,4 @@ export function createFutonProp(
   group.visible = false;
   group.scale.setScalar(0.001);
   return group;
-}
-
-/**
- * Clones a standalone Blender-authored `.glb` prop (`Phone.glb` or `CoffeeMug.glb`),
- * adapts its PBR materials to sync with Day/Night studio lighting, and applies
- * the exact `Hand.L` parent-local transform from `prop-bindings.json`.
- */
-export function buildSocketPropInstance(
-  sourceScene: THREE.Object3D,
-  kind: 'phone' | 'coffee',
-  ownedMaterials: Set<THREE.Material>,
-  syncedMats: THREE.MeshStandardMaterial[],
-  transform: SocketTransform = HAND_SOCKET_TRANSFORMS[kind]
-): THREE.Group {
-  const socketGroup = new THREE.Group();
-  socketGroup.name = kind === 'phone' ? 'RigLab_Smartphone' : 'RigLab_CoffeeMug';
-
-  socketGroup.position.fromArray(transform.position);
-  socketGroup.quaternion.fromArray(transform.quaternion);
-  socketGroup.scale.fromArray(transform.scale);
-  socketGroup.userData.targetScale = [...transform.scale];
-
-  const instance = sourceScene.clone(true);
-  const clonedMats = new Map<THREE.Material, THREE.Material>();
-
-  instance.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
-    node.castShadow = false;
-    node.receiveShadow = false;
-
-    const adaptOne = (src: THREE.Material): THREE.Material => {
-      if (!(src instanceof THREE.MeshStandardMaterial)) return src;
-      const existing = clonedMats.get(src);
-      if (existing) return existing;
-      const mat = src.clone();
-      mat.envMapIntensity = 0.24;
-      mat.needsUpdate = true;
-      clonedMats.set(src, mat);
-      ownedMaterials.add(mat);
-      syncedMats.push(mat);
-      return mat;
-    };
-
-    node.material = Array.isArray(node.material)
-      ? node.material.map(adaptOne)
-      : adaptOne(node.material);
-  });
-
-  socketGroup.add(instance);
-  socketGroup.visible = false;
-  return socketGroup;
 }
