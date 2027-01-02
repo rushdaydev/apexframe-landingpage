@@ -11,7 +11,7 @@ export type PairedInteractionId =
   | 'shake-paw'
   | 'feed-pet'
   | 'throw-ball'
-  | 'pet-cuking'
+  | 'chat-cuking'
   | 'feed-cuking'
   | 'play-cuking';
 

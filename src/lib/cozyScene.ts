@@ -740,7 +740,7 @@ export function mountCozyRoomScene(
       const preset =
         pairId === 'throw-ball'
           ? 'pairedThrow'
-          : pairId === 'pet-cuking' ||
+          : pairId === 'chat-cuking' ||
               pairId === 'feed-cuking' ||
               pairId === 'play-cuking'
             ? 'pairedCuking'

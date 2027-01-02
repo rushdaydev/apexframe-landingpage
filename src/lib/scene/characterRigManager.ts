@@ -679,7 +679,7 @@ export function createCharacterRigManager(
         raka.targetPos.set(-0.08, 0, -0.45);
         raka.targetRotY = 0.62;
       } else if (
-        pairId === 'pet-cuking' ||
+        pairId === 'chat-cuking' ||
         pairId === 'feed-cuking' ||
         pairId === 'play-cuking'
       ) {
@@ -707,7 +707,7 @@ export function createCharacterRigManager(
         'shake-paw': 'Shake_Paw',
         'feed-pet': 'Feed_Pet',
         'throw-ball': 'Throw_Ball',
-        'pet-cuking': 'Pet_Head',
+        'chat-cuking': 'Talk',
         'feed-cuking': 'Feed_Pet',
         'play-cuking': 'Wave',
       };

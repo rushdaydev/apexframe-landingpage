@@ -178,7 +178,7 @@ test('computePairedHumanPose matches Three.js pair-local to world transform to <
   }
 
   const cukingWorld = { x: 1.14, y: 0, z: -0.88 };
-  for (const key of ['feed-cuking', 'pet-cuking', 'play-cuking'] as const) {
+  for (const key of ['feed-cuking', 'chat-cuking', 'play-cuking'] as const) {
     const spec = V11_RAKA_CUKING_PAIRS[key];
     const pose = computePairedHumanPose(cukingWorld, spec);
     const pairGroup = new THREE.Group();

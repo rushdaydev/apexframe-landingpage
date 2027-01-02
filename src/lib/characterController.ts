@@ -193,7 +193,7 @@ export type RakaWaypointId =
   | 'petHead'
   | 'shakePaw'
   | 'feedPet'
-  | 'petCuking'
+  | 'chatCuking'
   | 'feedCuking'
   | 'nearLila'
   | 'left';
@@ -203,7 +203,7 @@ export type PetStoryReaction =
   | 'pet-head'
   | 'shake-paw'
   | 'feed-pet'
-  | 'pet-cuking'
+  | 'chat-cuking'
   | 'feed-cuking';
 
 export type RakaActivityId =
@@ -211,7 +211,7 @@ export type RakaActivityId =
   | 'pet-head'
   | 'shake-paw'
   | 'feed-pet'
-  | 'pet-cuking'
+  | 'chat-cuking'
   | 'feed-cuking'
   | 'chat-lila'
   | 'sip-coffee'
@@ -231,7 +231,7 @@ export type RakaAmbientActivity = {
     | 'pet-head'
     | 'shake-paw'
     | 'feed-pet'
-    | 'pet-cuking'
+    | 'chat-cuking'
     | 'feed-cuking'
     | 'lila';
   lilaClip: 'Sit_Type' | 'Sit_Talk';
@@ -297,7 +297,7 @@ export const V11_RAKA_MILO_PAIRS: Record<
  * `interactions.json` (Oyen & Cuking share identical height and bowl profiles).
  */
 export const V11_RAKA_CUKING_PAIRS: Record<
-  'pet-cuking' | 'feed-cuking' | 'play-cuking',
+  'chat-cuking' | 'feed-cuking' | 'play-cuking',
   PairedTransformSpec
 > = {
   'feed-cuking': {
@@ -306,10 +306,10 @@ export const V11_RAKA_CUKING_PAIRS: Record<
     pairYaw: 1.72,
     durationSec: 4.0,
   },
-  'pet-cuking': {
-    petLocalPos: [0.4, 0, 0.26],
-    petLocalYaw: -0.95,
-    pairYaw: 1.8,
+  'chat-cuking': {
+    petLocalPos: [0.56, 0, 0.24],
+    petLocalYaw: -1.2,
+    pairYaw: 1.78,
     durationSec: 4.0,
   },
   'play-cuking': {
@@ -413,17 +413,17 @@ export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
     petReaction: 'feed-pet',
   },
   {
-    id: 'pet-cuking',
-    waypoint: 'petCuking',
-    clips: ['Pet_Head'],
+    id: 'chat-cuking',
+    waypoint: 'chatCuking',
+    clips: ['Talk', 'Nod'],
     expression: 'Smile_Happy',
     expressionWeight: 0.8,
-    minDurationSec: 4.0,
-    maxDurationSec: 4.0,
-    facing: 'pet-cuking',
+    minDurationSec: 3.4,
+    maxDurationSec: 4.2,
+    facing: 'chat-cuking',
     lilaClip: 'Sit_Type',
     lilaExpressionWeight: 0.45,
-    petReaction: 'pet-cuking',
+    petReaction: 'chat-cuking',
   },
   {
     id: 'feed-cuking',
@@ -499,8 +499,8 @@ function resolveStationaryFacing(
   if (facing === 'pet-head') return V11_RAKA_MILO_PAIRS['pet-head'].pairYaw;
   if (facing === 'shake-paw') return V11_RAKA_MILO_PAIRS['shake-paw'].pairYaw;
   if (facing === 'feed-pet') return V11_RAKA_MILO_PAIRS['feed-pet'].pairYaw;
-  if (facing === 'pet-cuking')
-    return V11_RAKA_CUKING_PAIRS['pet-cuking'].pairYaw;
+  if (facing === 'chat-cuking')
+    return V11_RAKA_CUKING_PAIRS['chat-cuking'].pairYaw;
   if (facing === 'feed-cuking')
     return V11_RAKA_CUKING_PAIRS['feed-cuking'].pairYaw;
   if (facing === 'lila') return -1.96;
@@ -547,10 +547,10 @@ export function createRakaAmbientDirector(
       );
       return [p.x, p.y, p.z];
     }
-    if (wp === 'petCuking') {
+    if (wp === 'chatCuking') {
       const p = computePairedHumanPose(
         cukingHomePos,
-        V11_RAKA_CUKING_PAIRS['pet-cuking']
+        V11_RAKA_CUKING_PAIRS['chat-cuking']
       );
       return [p.x, p.y, p.z];
     }

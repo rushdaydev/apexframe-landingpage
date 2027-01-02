@@ -311,10 +311,10 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       return;
     }
 
-    if (reaction === 'pet-cuking') {
+    if (reaction === 'chat-cuking') {
       if (cuking) {
         cuking.activeExpression = 'Happy';
-        cuking.targetRotY = 0.85;
+        cuking.targetRotY = 0.58;
         playClipInternal(cuking, 'Knead', fadeSec);
       }
       if (milo) {
@@ -587,7 +587,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       // Handle Cuking paired showcase modes
       if (
         pairId === 'feed-cuking' ||
-        pairId === 'pet-cuking' ||
+        pairId === 'chat-cuking' ||
         pairId === 'play-cuking'
       ) {
         if (milo) {
@@ -603,9 +603,9 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         cuking.targetPos.copy(cuking.homePos);
         cuking.holder.position.copy(cuking.homePos);
 
-        if (pairId === 'pet-cuking') {
-          cuking.targetRotY = 0.85;
-          cuking.holder.rotation.y = 0.85;
+        if (pairId === 'chat-cuking') {
+          cuking.targetRotY = 0.58;
+          cuking.holder.rotation.y = 0.58;
           cuking.activeExpression = 'Happy';
           playClipInternal(cuking, 'Knead', 0);
           return;

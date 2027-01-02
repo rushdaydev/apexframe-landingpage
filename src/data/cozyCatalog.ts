@@ -587,13 +587,13 @@ export const PAIRED_INTERACTIONS: readonly {
     summary: 'Calibrated cat bowl slides in (f33–47), then Cuking eats (f48).',
   },
   {
-    id: 'pet-cuking',
+    id: 'chat-cuking',
     petId: 'cuking',
-    label: 'Pet Cuking',
-    humanClip: 'Pet_Head',
+    label: 'Cozy Knead',
+    humanClip: 'Talk',
     petClip: 'Knead',
     durationSec: 4,
-    summary: 'Raka crouches to pet Cuking while she happily kneads.',
+    summary: 'Raka chats warmly with Cuking while she happily kneads.',
   },
   {
     id: 'play-cuking',
