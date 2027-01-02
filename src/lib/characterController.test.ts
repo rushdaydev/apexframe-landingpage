@@ -5,12 +5,14 @@ import {
   applyOutfitSwatch,
   applySyncedExpression,
   computeClipGroundOffsetY,
+  computePairedHumanPose,
   createRakaAmbientDirector,
   needsLabCenterStaging,
   RAKA_AMBIENT_ACTIVITIES,
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
+  V11_RAKA_MILO_PAIRS,
 } from './characterController';
 
 test('sanitizeRootMotionClip strips XZ translation on Root bone while preserving Y bounce and other tracks', () => {
@@ -152,4 +154,25 @@ test('createRakaAmbientDirector picks varied non-repeating activities and walks 
 
   assert.equal(sawWalking, true);
   assert.ok(seenActivities.size >= 4);
+});
+
+test('computePairedHumanPose matches Three.js pair-local to world transform to < 0.0001 m', () => {
+  const miloWorld = { x: 0.62, y: 0, z: -0.84 };
+  for (const key of ['pet-head', 'shake-paw', 'feed-pet'] as const) {
+    const spec = V11_RAKA_MILO_PAIRS[key];
+    const pose = computePairedHumanPose(miloWorld, spec);
+
+    // Build an actual Three.js group at Raka's computed pose and verify Milo's local offset lands on miloWorld
+    const pairGroup = new THREE.Group();
+    pairGroup.position.set(pose.x, pose.y, pose.z);
+    pairGroup.rotation.y = pose.humanYaw;
+    pairGroup.updateMatrixWorld(true);
+
+    const petCheck = new THREE.Vector3(...spec.petLocalPos);
+    pairGroup.localToWorld(petCheck);
+
+    assert.ok(Math.abs(petCheck.x - miloWorld.x) < 1e-4);
+    assert.ok(Math.abs(petCheck.y - miloWorld.y) < 1e-4);
+    assert.ok(Math.abs(petCheck.z - miloWorld.z) < 1e-4);
+  }
 });

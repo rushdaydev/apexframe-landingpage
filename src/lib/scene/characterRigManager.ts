@@ -85,6 +85,7 @@ export type CharacterMountPayload = {
   spotLila: THREE.Vector3;
   spotRaka: THREE.Vector3;
   labCenterPos: THREE.Vector3;
+  miloHomePos?: THREE.Vector3;
 };
 
 export type CharacterRigManager = {
@@ -563,7 +564,9 @@ export function createCharacterRigManager(
 
       rakaDirector = createRakaAmbientDirector(
         rakaChar.homePos,
-        rakaChar.homeRotY
+        rakaChar.homeRotY,
+        Math.random,
+        payload.miloHomePos
       );
       rakaAmbientActive = !prefersReducedMotion;
       lastAmbientClip = '';

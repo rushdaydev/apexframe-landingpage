@@ -241,18 +241,73 @@ export type RakaAmbientPose = {
   petReaction: PetStoryReaction;
 };
 
+export type PairedTransformSpec = {
+  petLocalPos: readonly [number, number, number];
+  petLocalYaw: number;
+  pairYaw: number;
+  durationSec: number;
+};
+
 /**
- * Offsets relative to Raka's home spot (0.79, 0.032, 0.57) calibrated from
- * Cozy Character v1.1 interactions.json so Raka's Hand.L aligns directly with
- * Milo's head (Pet_Head), right paw (Shake_Paw), and food bowl (Feed_Pet).
+ * Exact pair-local records from Cozy Character v1.1 `Metadata/interactions.json`.
+ * Using exact math against Milo's world anchor keeps Raka's Hand.L aligned to
+ * 0.0 mm error on HeadPet (Pet_Head), PawContact.R (Shake_Paw), and the food
+ * bowl (Feed_Pet).
  */
-const RAKA_WAYPOINT_OFFSETS: Record<RakaWaypointId, [number, number]> = {
-  center: [0, 0],
-  petHead: [-0.26, -0.92],
-  shakePaw: [-0.23, -0.75],
-  feedPet: [-0.21, -0.65],
-  nearLila: [-0.68, -0.68],
-  left: [-0.86, 0.04],
+export const V11_RAKA_MILO_PAIRS: Record<
+  'pet-head' | 'shake-paw' | 'feed-pet',
+  PairedTransformSpec
+> = {
+  'pet-head': {
+    petLocalPos: [0.424, 0, 0.269],
+    petLocalYaw: -0.9250245035569946,
+    pairYaw: 1.95,
+    durationSec: 4.0,
+  },
+  'shake-paw': {
+    petLocalPos: [0.615, 0, 0.24],
+    petLocalYaw: -1.3962634015954636,
+    pairYaw: 1.85,
+    durationSec: 4.0,
+  },
+  'feed-pet': {
+    petLocalPos: [0.733887, 0, 0.212],
+    petLocalYaw: -1.5707963267948966,
+    pairYaw: 1.8,
+    durationSec: 4.0,
+  },
+};
+
+export function computePairedHumanPose(
+  petWorldPos: { x: number; y: number; z: number },
+  spec: PairedTransformSpec
+): { x: number; y: number; z: number; humanYaw: number; petWorldYaw: number } {
+  const [px, , pz] = spec.petLocalPos;
+  const c = Math.cos(spec.pairYaw);
+  const s = Math.sin(spec.pairYaw);
+  const dx = px * c + pz * s;
+  const dz = -px * s + pz * c;
+  return {
+    x: petWorldPos.x - dx,
+    y: petWorldPos.y,
+    z: petWorldPos.z - dz,
+    humanYaw: spec.pairYaw,
+    petWorldYaw: spec.pairYaw + spec.petLocalYaw,
+  };
+}
+
+/**
+ * Offsets relative to Raka's home spot on the open front rug for non-paired
+ * waypoints (`center`, `nearLila`, `left`). Paired pet waypoints are computed
+ * directly from Milo's world anchor via `computePairedHumanPose` at floor Y=0.
+ */
+const RAKA_WAYPOINT_OFFSETS: Record<
+  'center' | 'nearLila' | 'left',
+  [number, number, number]
+> = {
+  center: [0, 0, 0],
+  nearLila: [-0.68, -0.032, -0.68],
+  left: [-0.86, 0, 0.04],
 };
 
 const RAKA_WALK_SPEED_MPS = 0.44;
@@ -282,8 +337,8 @@ export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
     clips: ['Pet_Head'],
     expression: 'Smile_Happy',
     expressionWeight: 0.8,
-    minDurationSec: 3.8,
-    maxDurationSec: 4.4,
+    minDurationSec: 4.0,
+    maxDurationSec: 4.0,
     facing: 'pet-head',
     lilaClip: 'Sit_Type',
     lilaExpressionWeight: 0.45,
@@ -295,8 +350,8 @@ export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
     clips: ['Shake_Paw'],
     expression: 'Laugh_Big',
     expressionWeight: 0.7,
-    minDurationSec: 3.8,
-    maxDurationSec: 4.4,
+    minDurationSec: 4.0,
+    maxDurationSec: 4.0,
     facing: 'shake-paw',
     lilaClip: 'Sit_Type',
     lilaExpressionWeight: 0.45,
@@ -309,7 +364,7 @@ export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
     expression: 'Smile_Happy',
     expressionWeight: 0.75,
     minDurationSec: 4.0,
-    maxDurationSec: 4.8,
+    maxDurationSec: 4.0,
     facing: 'feed-pet',
     lilaClip: 'Sit_Type',
     lilaExpressionWeight: 0.45,
@@ -388,8 +443,37 @@ export type RakaAmbientDirector = {
 export function createRakaAmbientDirector(
   homePos: { x: number; y: number; z: number },
   homeRotY: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  miloHomePos: { x: number; y: number; z: number } = { x: 0.62, y: 0, z: -0.84 }
 ): RakaAmbientDirector {
+  const resolveWaypointWorld = (
+    wp: RakaWaypointId
+  ): [number, number, number] => {
+    if (wp === 'petHead') {
+      const p = computePairedHumanPose(
+        miloHomePos,
+        V11_RAKA_MILO_PAIRS['pet-head']
+      );
+      return [p.x, p.y, p.z];
+    }
+    if (wp === 'shakePaw') {
+      const p = computePairedHumanPose(
+        miloHomePos,
+        V11_RAKA_MILO_PAIRS['shake-paw']
+      );
+      return [p.x, p.y, p.z];
+    }
+    if (wp === 'feedPet') {
+      const p = computePairedHumanPose(
+        miloHomePos,
+        V11_RAKA_MILO_PAIRS['feed-pet']
+      );
+      return [p.x, p.y, p.z];
+    }
+    const [ox, oy, oz] = RAKA_WAYPOINT_OFFSETS[wp];
+    return [homePos.x + ox, Math.max(0, homePos.y + oy), homePos.z + oz];
+  };
+
   let currentWaypoint: RakaWaypointId = 'center';
   let targetWaypoint: RakaWaypointId = 'center';
   let activeActivity: RakaAmbientActivity = RAKA_AMBIENT_ACTIVITIES[0];
@@ -420,8 +504,8 @@ export function createRakaAmbientDirector(
     targetWaypoint = activity.waypoint;
     phaseElapsed = 0;
 
-    const [fx, fz] = RAKA_WAYPOINT_OFFSETS[currentWaypoint];
-    const [tx, tz] = RAKA_WAYPOINT_OFFSETS[targetWaypoint];
+    const [fx, , fz] = resolveWaypointWorld(currentWaypoint);
+    const [tx, , tz] = resolveWaypointWorld(targetWaypoint);
     const dist = Math.hypot(tx - fx, tz - fz);
 
     if (dist > 0.05) {
@@ -436,12 +520,13 @@ export function createRakaAmbientDirector(
   };
 
   const buildPose = (): RakaAmbientPose => {
-    const [fx, fz] = RAKA_WAYPOINT_OFFSETS[currentWaypoint];
-    const [tx, tz] = RAKA_WAYPOINT_OFFSETS[targetWaypoint];
+    const [fx, fy, fz] = resolveWaypointWorld(currentWaypoint);
+    const [tx, ty, tz] = resolveWaypointWorld(targetWaypoint);
 
     if (phase === 'walking') {
       const t = Math.max(0, Math.min(1, phaseElapsed / phaseDuration));
       const dx = tx - fx;
+      const dy = ty - fy;
       const dz = tz - fz;
       return {
         phase: 'walking',
@@ -449,9 +534,9 @@ export function createRakaAmbientDirector(
         clip: 'Walk',
         expression: 'Smile_Happy',
         expressionWeight: 0.45,
-        x: homePos.x + fx + dx * t,
-        y: homePos.y,
-        z: homePos.z + fz + dz * t,
+        x: fx + dx * t,
+        y: fy + dy * t,
+        z: fz + dz * t,
         rotY: Math.atan2(dx, dz),
         lilaClip: 'Sit_Type',
         lilaExpressionWeight: 0.45,
@@ -465,9 +550,9 @@ export function createRakaAmbientDirector(
       clip: activeClip,
       expression: activeActivity.expression,
       expressionWeight: activeActivity.expressionWeight,
-      x: homePos.x + tx,
-      y: homePos.y,
-      z: homePos.z + tz,
+      x: tx,
+      y: ty,
+      z: tz,
       rotY: resolveStationaryFacing(activeActivity.facing, homeRotY),
       lilaClip: activeActivity.lilaClip,
       lilaExpressionWeight: activeActivity.lilaExpressionWeight,

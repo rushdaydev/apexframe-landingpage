@@ -631,6 +631,12 @@ export function mountCozyRoomScene(
 
         moodController.setEmissiveAccents(stringLightMat, windowGlowMat);
 
+        const miloHomePos = new THREE.Vector3(
+          petCornerAnchor.x - 0.16,
+          petCornerAnchor.y,
+          petCornerAnchor.z + 0.08
+        );
+
         characterManager.mountCharacters({
           rakaGltf,
           lilaGltf,
@@ -643,6 +649,7 @@ export function mountCozyRoomScene(
           spotLila,
           spotRaka,
           labCenterPos,
+          miloHomePos,
         });
 
         petManager.mountPets({

@@ -137,8 +137,9 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   let duetBeatDurationSec = 3.0;
   let activeDuetBeat = -1;
   let activeStoryReaction: PetStoryReaction = 'duet';
-  let feedDelayTimerSec = 0;
+  let feedTimerSec = 0;
   let feedEatTriggered = false;
+  let feedBowlBaseZ = 0.308237;
 
   function setBowlVisible(
     bowl: THREE.Group,
@@ -300,15 +301,31 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       return;
     }
 
-    // feed-pet (README step 6): keep Milo in Idle until startFrame (48f = 2.0s)
-    // while Raka pushes the food bowl, then blend smoothly into Eat over 8 frames (0.33s).
-    feedDelayTimerSec = 0;
+    // feed-pet (README step 6): slide food bowl forward over pushFrames [33, 47]
+    // (1.375s..1.958s, travel 0.059m) while Milo waits in Idle, then blend into Eat
+    // at startFrame 48 (2.0s) over 8 frames (0.33s).
+    feedTimerSec = 0;
     feedEatTriggered = false;
     if (milo) {
       milo.activeExpression = 'Happy';
       milo.targetRotY = 0.229;
       playClipInternal(milo, 'Idle', fadeSec);
-      syncPetBowls(milo, 'Eat');
+      const eatSpec = resolvePetBowlSpec(
+        'milo',
+        'Eat',
+        interactionsConfig ?? undefined
+      );
+      if (eatSpec.kind === 'food') {
+        feedBowlBaseZ = eatSpec.position[2];
+        milo.foodBowl.position.set(
+          eatSpec.position[0],
+          eatSpec.position[1],
+          feedBowlBaseZ + 0.059
+        );
+        milo.foodBowl.rotation.y = eatSpec.yaw;
+        setBowlVisible(milo.foodBowl, true, eatSpec.scale);
+        setBowlVisible(milo.waterBowl, false);
+      }
     }
     if (cuking) {
       cuking.activeExpression = 'Curious';
@@ -521,11 +538,19 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
             activeStoryReaction = storyReaction;
             activeDuetBeat = -1;
             applyStoryGreeting(storyReaction, 0.28);
-          } else if (storyReaction === 'feed-pet' && !feedEatTriggered) {
-            feedDelayTimerSec += dt;
-            if (feedDelayTimerSec >= 2.0) {
+          } else if (storyReaction === 'feed-pet') {
+            feedTimerSec += dt;
+            const milo = pets.get('milo');
+            if (milo) {
+              // Smoothstep bowl push across frames 33..47 (1.375s..1.958s)
+              const rawT = (feedTimerSec - 33 / 24) / ((47 - 33) / 24);
+              const clampedT = Math.max(0, Math.min(1, rawT));
+              const smoothT = clampedT * clampedT * (3 - 2 * clampedT);
+              milo.foodBowl.position.z =
+                feedBowlBaseZ + 0.059 * (1 - smoothT);
+            }
+            if (!feedEatTriggered && feedTimerSec >= 48 / 24) {
               feedEatTriggered = true;
-              const milo = pets.get('milo');
               if (milo) {
                 playClipInternal(milo, 'Eat', 8 / 24);
               }
