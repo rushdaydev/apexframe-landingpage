@@ -7,13 +7,14 @@ import {
   applySyncedExpression,
   captureOriginalOutfit,
   computeClipGroundOffsetY,
+  createRakaAmbientDirector,
   needsLabCenterStaging,
-  RAKA_AMBIENT_BEATS,
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
-  sampleRakaAmbientPose,
   sanitizeRootMotionClip,
   type PetStoryReaction,
+  type RakaAmbientDirector,
+  type RakaAmbientPose,
   type SavedOutfitColors,
 } from '@/lib/characterController';
 import {
@@ -164,8 +165,8 @@ export function createCharacterRigManager(
   let labCenterPos = new THREE.Vector3(0.35, 0.028, 0.42);
   let labActive = false;
   let rakaAmbientActive = true;
-  let rakaAmbientElapsedSec = 0;
-  let activeRakaAmbientBeat = -1;
+  let rakaDirector: RakaAmbientDirector | null = null;
+  let lastAmbientClip = '';
   let currentPetStoryReaction: PetStoryReaction = 'duet';
 
   function setLabPropVisible(
@@ -228,22 +229,25 @@ export function createCharacterRigManager(
     char.shadowDisc.visible = spec.floorProp === 'none';
   }
 
-  function applyRakaAmbientBeat(beatIdx: number, fadeSec = 0.32) {
+  function applyAmbientPose(pose: RakaAmbientPose, fadeSec = 0.3) {
     const raka = characters.get('raka');
     if (!raka) return;
-    const beat = RAKA_AMBIENT_BEATS[beatIdx] ?? RAKA_AMBIENT_BEATS[0];
-    playClipInternal(raka, beat.clip, fadeSec, false);
-    applySyncedExpression(raka.model, beat.expression, beat.expressionWeight);
-    raka.activeExpression = beat.expression;
-    activeRakaAmbientBeat = beatIdx;
-    currentPetStoryReaction = beat.petReaction;
+    raka.targetPos.set(pose.x, pose.y, pose.z);
+    raka.targetRotY = pose.rotY;
+    if (pose.clip !== lastAmbientClip) {
+      lastAmbientClip = pose.clip;
+      playClipInternal(raka, pose.clip, fadeSec, false);
+      applySyncedExpression(raka.model, pose.expression, pose.expressionWeight);
+      raka.activeExpression = pose.expression;
+    }
+    currentPetStoryReaction = pose.petReaction;
 
     const lila = characters.get('lila');
     if (lila && !labActive) {
-      if (lila.currentClipName !== beat.lilaClip) {
-        playClipInternal(lila, beat.lilaClip, 0.32, false);
+      if (lila.currentClipName !== pose.lilaClip) {
+        playClipInternal(lila, pose.lilaClip, 0.32, false);
       }
-      applySyncedExpression(lila.model, 'Smile_Happy', beat.lilaExpressionWeight);
+      applySyncedExpression(lila.model, 'Smile_Happy', pose.lilaExpressionWeight);
       lila.activeExpression = 'Smile_Happy';
     }
   }
@@ -501,15 +505,18 @@ export function createCharacterRigManager(
       applySyncedExpression(lilaChar.model, 'Smile_Happy', 0.45);
       lilaChar.activeExpression = 'Smile_Happy';
 
+      rakaDirector = createRakaAmbientDirector(
+        rakaChar.homePos,
+        rakaChar.homeRotY
+      );
       rakaAmbientActive = !prefersReducedMotion;
-      rakaAmbientElapsedSec = 0;
+      lastAmbientClip = '';
       if (prefersReducedMotion) {
         playClipInternal(rakaChar, 'Idle', 0, false);
         applySyncedExpression(rakaChar.model, 'Smile_Happy', 0.65);
         rakaChar.activeExpression = 'Smile_Happy';
-        activeRakaAmbientBeat = -1;
       } else {
-        applyRakaAmbientBeat(0, 0);
+        applyAmbientPose(rakaDirector.reset(), 0);
       }
     },
 
@@ -587,13 +594,13 @@ export function createCharacterRigManager(
         raka.targetPos.copy(raka.homePos);
         raka.targetRotY = raka.homeRotY;
         raka.targetOffsetY = 0;
-        rakaAmbientElapsedSec = 0;
-        if (prefersReducedMotion) {
+        lastAmbientClip = '';
+        if (prefersReducedMotion || !rakaDirector) {
           rakaAmbientActive = false;
           playClipInternal(raka, 'Idle', 0.3, false);
         } else {
           rakaAmbientActive = true;
-          applyRakaAmbientBeat(0, 0.32);
+          applyAmbientPose(rakaDirector.reset(), 0.32);
         }
       }
     },
@@ -605,21 +612,13 @@ export function createCharacterRigManager(
     },
 
     update(dt, elapsedSec) {
-      if (rakaAmbientActive && !labActive && !prefersReducedMotion) {
-        rakaAmbientElapsedSec += dt;
-        const raka = characters.get('raka');
-        if (raka) {
-          const pose = sampleRakaAmbientPose(
-            rakaAmbientElapsedSec,
-            raka.homePos,
-            raka.homeRotY
-          );
-          raka.targetPos.set(pose.x, pose.y, pose.z);
-          raka.targetRotY = pose.rotY;
-          if (pose.beatIndex !== activeRakaAmbientBeat) {
-            applyRakaAmbientBeat(pose.beatIndex, 0.3);
-          }
-        }
+      if (
+        rakaAmbientActive &&
+        !labActive &&
+        !prefersReducedMotion &&
+        rakaDirector
+      ) {
+        applyAmbientPose(rakaDirector.step(dt), 0.3);
       }
 
       const lambda = 7.5;

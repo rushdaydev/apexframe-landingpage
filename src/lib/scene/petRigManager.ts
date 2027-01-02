@@ -6,8 +6,8 @@ import {
   applyPetExpressionPreset,
   DEFAULT_PET_CLIPS,
   PET_PLAY_DUET_BEATS,
+  pickNextPetDuetBeatIndex,
   resolvePetBowlSpec,
-  resolvePetDuetBeatIndex,
   type PetInteractionsConfig,
 } from '@/lib/petController';
 import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
@@ -132,7 +132,8 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   const pets = new Map<PetId, ManagedPet>();
   let interactionsConfig: PetInteractionsConfig | null = null;
   let duetActive = true;
-  let duetElapsedSec = 0;
+  let duetBeatTimerSec = 0;
+  let duetBeatDurationSec = 3.0;
   let activeDuetBeat = -1;
   let activeStoryReaction: PetStoryReaction = 'duet';
 
@@ -250,6 +251,8 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       playClipInternal(cuking, beat.cuking.clip, fadeSec);
     }
     activeDuetBeat = beatIdx;
+    duetBeatTimerSec = 0;
+    duetBeatDurationSec = beat.durationSec * (0.85 + Math.random() * 0.4);
   }
 
   function applyStoryGreeting(
@@ -402,13 +405,13 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       pets.set('cuking', cuking);
 
       duetActive = true;
-      duetElapsedSec = 0;
+      duetBeatTimerSec = 0;
       if (prefersReducedMotion) {
         playClipInternal(milo, 'Wag_Tail', 0);
         playClipInternal(cuking, 'Tail_Flick', 0);
         activeDuetBeat = 0;
       } else {
-        applyDuetBeat(0, 0);
+        applyDuetBeat(pickNextPetDuetBeatIndex(-1), 0);
       }
     },
 
@@ -451,7 +454,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
 
     resetToResting() {
       duetActive = true;
-      duetElapsedSec = 0;
+      duetBeatTimerSec = 0;
       activeStoryReaction = 'duet';
       if (prefersReducedMotion) {
         const milo = pets.get('milo');
@@ -466,7 +469,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         }
         return;
       }
-      applyDuetBeat(0, 0.32);
+      applyDuetBeat(pickNextPetDuetBeatIndex(activeDuetBeat), 0.32);
     },
 
     update(dt, storyReaction = 'duet') {
@@ -480,11 +483,12 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         } else {
           if (activeStoryReaction !== 'duet') {
             activeStoryReaction = 'duet';
-          }
-          duetElapsedSec += dt;
-          const nextBeat = resolvePetDuetBeatIndex(duetElapsedSec);
-          if (nextBeat !== activeDuetBeat) {
-            applyDuetBeat(nextBeat, 0.28);
+            applyDuetBeat(pickNextPetDuetBeatIndex(activeDuetBeat), 0.3);
+          } else {
+            duetBeatTimerSec += dt;
+            if (duetBeatTimerSec >= duetBeatDurationSec) {
+              applyDuetBeat(pickNextPetDuetBeatIndex(activeDuetBeat), 0.28);
+            }
           }
         }
       }

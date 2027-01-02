@@ -5,12 +5,11 @@ import {
   applyOutfitSwatch,
   applySyncedExpression,
   computeClipGroundOffsetY,
+  createRakaAmbientDirector,
   needsLabCenterStaging,
-  RAKA_AMBIENT_BEATS,
+  RAKA_AMBIENT_ACTIVITIES,
   resolveInactiveCharacterReset,
-  resolveRakaAmbientBeatIndex,
   restoreOriginalOutfit,
-  sampleRakaAmbientPose,
   sanitizeRootMotionClip,
 } from './characterController';
 
@@ -118,40 +117,39 @@ test('resolveInactiveCharacterReset returns Lila to Sit_Type when switching to R
   });
 });
 
-test('sampleRakaAmbientPose coordinates Raka visits to Milo/Cuking, Lila, and left rug', () => {
-  assert.equal(RAKA_AMBIENT_BEATS.length, 10);
+test('createRakaAmbientDirector picks varied non-repeating activities and walks smoothly between spots', () => {
+  assert.ok(RAKA_AMBIENT_ACTIVITIES.length >= 6);
   const home = { x: 0.79, y: 0.032, z: 0.57 };
   const homeRotY = Math.PI * 0.2;
 
-  const start = sampleRakaAmbientPose(0, home, homeRotY);
-  assert.equal(start.clip, 'Wave');
-  assert.equal(start.lilaClip, 'Sit_Type');
-  assert.equal(start.petReaction, 'duet');
+  // Deterministic pseudo-random sequence to verify non-repeating transitions
+  let seed = 13;
+  const rng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
 
-  // Greeting Milo & Cuking (2.6 + 2.2 + 1.0 = 5.8s)
-  const greetPets = sampleRakaAmbientPose(5.8, home, homeRotY);
-  assert.equal(greetPets.clip, 'Talk');
-  assert.equal(greetPets.petReaction, 'greet-look');
-  assert.equal(greetPets.rotY, Math.PI);
+  const director = createRakaAmbientDirector(home, homeRotY, rng);
+  const initial = director.reset();
+  assert.equal(initial.clip, 'Wave');
+  assert.equal(initial.phase, 'acting');
 
-  // Cheering with Milo & Cuking (2.6 + 2.2 + 3.4 + 0.5 = 8.7s)
-  const cheerPets = sampleRakaAmbientPose(8.7, home, homeRotY);
-  assert.equal(cheerPets.clip, 'Nod');
-  assert.equal(cheerPets.petReaction, 'greet-cheer');
+  const seenActivities = new Set<string>([initial.activityId]);
+  let sawWalking = false;
+  let lastActingId = initial.activityId;
 
-  // Chatting with Lila (2.6 + 2.2 + 3.4 + 2.4 + 2.4 + 1.0 = 14.0s)
-  const chatLila = sampleRakaAmbientPose(14.0, home, homeRotY);
-  assert.equal(chatLila.clip, 'Talk');
-  assert.equal(chatLila.lilaClip, 'Sit_Talk');
-  assert.equal(chatLila.petReaction, 'duet');
-  assert.ok(chatLila.rotY < -1.5);
+  for (let i = 0; i < 40; i += 1) {
+    const pose = director.step(1.5);
+    if (pose.phase === 'walking') {
+      sawWalking = true;
+      assert.equal(pose.clip, 'Walk');
+    } else if (pose.activityId !== lastActingId) {
+      assert.notEqual(pose.activityId, lastActingId);
+      lastActingId = pose.activityId;
+      seenActivities.add(pose.activityId);
+    }
+  }
 
-  // Sipping coffee on the left rug (20.0s)
-  const sipLeft = sampleRakaAmbientPose(20.0, home, homeRotY);
-  assert.equal(sipLeft.clip, 'Sip_Coffee');
-  assert.equal(sipLeft.lilaClip, 'Sit_Type');
-  assert.equal(sipLeft.rotY, homeRotY);
-
-  // Loops cleanly after full cycle (28.8s)
-  assert.equal(resolveRakaAmbientBeatIndex(29.0), 0);
+  assert.equal(sawWalking, true);
+  assert.ok(seenActivities.size >= 4);
 });

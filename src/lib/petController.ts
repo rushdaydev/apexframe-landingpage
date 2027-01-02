@@ -57,8 +57,9 @@ export type PetDuetBeat = {
 };
 
 /**
- * Choreographed playful duet between Milo and Cuking when resting in the room
- * outside of Live Rig Lab. Cycles through call-and-response play beats.
+ * Pool of playful duet moments between Milo and Cuking when resting in the
+ * room outside of Live Rig Lab. Selected dynamically without repeating the
+ * same pair back-to-back.
  */
 export const PET_PLAY_DUET_BEATS: readonly PetDuetBeat[] = [
   {
@@ -81,22 +82,26 @@ export const PET_PLAY_DUET_BEATS: readonly PetDuetBeat[] = [
     milo: { clip: 'Head_Tilt', expression: 'Curious' },
     cuking: { clip: 'Tail_Flick', expression: 'Curious' },
   },
+  {
+    durationSec: 2.4,
+    milo: { clip: 'Bark', expression: 'Happy' },
+    cuking: { clip: 'Startle', expression: 'Surprised' },
+  },
+  {
+    durationSec: 3.2,
+    milo: { clip: 'Sniff', expression: 'Curious' },
+    cuking: { clip: 'Groom', expression: 'Neutral' },
+  },
 ];
 
-export function resolvePetDuetBeatIndex(elapsedSec: number): number {
-  const totalDuration = PET_PLAY_DUET_BEATS.reduce(
-    (sum, beat) => sum + beat.durationSec,
-    0
-  );
-  if (totalDuration <= 0) return 0;
-  let t = ((elapsedSec % totalDuration) + totalDuration) % totalDuration;
-  for (let i = 0; i < PET_PLAY_DUET_BEATS.length; i += 1) {
-    if (t < PET_PLAY_DUET_BEATS[i].durationSec) {
-      return i;
-    }
-    t -= PET_PLAY_DUET_BEATS[i].durationSec;
-  }
-  return 0;
+export function pickNextPetDuetBeatIndex(
+  currentIdx: number,
+  rng: () => number = Math.random
+): number {
+  const count = PET_PLAY_DUET_BEATS.length;
+  if (count <= 1) return 0;
+  const raw = Math.floor(rng() * (count - 1));
+  return raw >= currentIdx ? (raw + 1) % count : raw;
 }
 
 export const DEFAULT_PET_INTERACTIONS: PetInteractionsConfig = {

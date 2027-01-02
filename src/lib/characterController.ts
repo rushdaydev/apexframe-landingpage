@@ -192,21 +192,32 @@ export type RakaWaypointId = 'center' | 'nearPets' | 'nearLila' | 'left';
 
 export type PetStoryReaction = 'duet' | 'greet-look' | 'greet-cheer';
 
-export type RakaAmbientBeat = {
-  durationSec: number;
-  clip: string;
+export type RakaActivityId =
+  | 'wave-guest'
+  | 'greet-pets'
+  | 'cheer-pets'
+  | 'chat-lila'
+  | 'sip-coffee'
+  | 'check-phone'
+  | 'look-around';
+
+export type RakaAmbientActivity = {
+  id: RakaActivityId;
+  waypoint: RakaWaypointId;
+  clips: readonly string[];
   expression: string;
   expressionWeight: number;
-  from: RakaWaypointId;
-  to: RakaWaypointId;
-  facing?: 'camera' | 'pets' | 'lila';
+  minDurationSec: number;
+  maxDurationSec: number;
+  facing: 'camera' | 'pets' | 'lila';
   lilaClip: 'Sit_Type' | 'Sit_Talk';
   lilaExpressionWeight: number;
   petReaction: PetStoryReaction;
 };
 
 export type RakaAmbientPose = {
-  beatIndex: number;
+  phase: 'walking' | 'acting';
+  activityId: RakaActivityId;
   clip: string;
   expression: string;
   expressionWeight: number;
@@ -231,43 +242,110 @@ const RAKA_WAYPOINT_OFFSETS: Record<RakaWaypointId, [number, number]> = {
   left: [-0.86, 0.04],
 };
 
+const RAKA_WALK_SPEED_MPS = 0.44;
+
 /**
- * Shared 10-beat studio story routine when resting outside Live Rig Lab:
- * Raka welcomes visitors, walks over to greet Milo & Cuking (who look up and
- * bark/meow back), walks to Lila's desk for a quick chat (Lila switches to
- * Sit_Talk), strolls to the left rug for coffee, and returns to center.
+ * Dynamic pool of cozy room activities for Raka. The director picks activities
+ * non-deterministically (never repeating the same activity back-to-back) and
+ * computes walk durations from real waypoint distance so the room feels alive
+ * and unpredictable.
  */
-export const RAKA_AMBIENT_BEATS: readonly RakaAmbientBeat[] = [
-  { durationSec: 2.6, clip: 'Wave', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'center', to: 'center', facing: 'camera', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
-  { durationSec: 2.2, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'center', to: 'nearPets', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
-  { durationSec: 3.4, clip: 'Talk', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'nearPets', to: 'nearPets', facing: 'pets', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'greet-look' },
-  { durationSec: 2.4, clip: 'Nod', expression: 'Laugh_Big', expressionWeight: 0.65, from: 'nearPets', to: 'nearPets', facing: 'pets', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'greet-cheer' },
-  { durationSec: 2.4, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'nearPets', to: 'nearLila', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
-  { durationSec: 3.8, clip: 'Talk', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'nearLila', to: 'nearLila', facing: 'lila', lilaClip: 'Sit_Talk', lilaExpressionWeight: 0.75, petReaction: 'duet' },
-  { durationSec: 2.2, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'nearLila', to: 'left', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
-  { durationSec: 3.8, clip: 'Sip_Coffee', expression: 'Smile_Happy', expressionWeight: 0.5, from: 'left', to: 'left', facing: 'camera', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
-  { durationSec: 2.4, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'left', to: 'center', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
-  { durationSec: 3.6, clip: 'Look_Phone', expression: 'Smirk', expressionWeight: 0.45, from: 'center', to: 'center', facing: 'camera', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+export const RAKA_AMBIENT_ACTIVITIES: readonly RakaAmbientActivity[] = [
+  {
+    id: 'wave-guest',
+    waypoint: 'center',
+    clips: ['Wave', 'Celebrate'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.7,
+    minDurationSec: 2.5,
+    maxDurationSec: 3.4,
+    facing: 'camera',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'duet',
+  },
+  {
+    id: 'greet-pets',
+    waypoint: 'nearPets',
+    clips: ['Talk', 'Wave', 'Explain'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.7,
+    minDurationSec: 3.0,
+    maxDurationSec: 4.4,
+    facing: 'pets',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'greet-look',
+  },
+  {
+    id: 'cheer-pets',
+    waypoint: 'nearPets',
+    clips: ['Nod', 'Celebrate'],
+    expression: 'Laugh_Big',
+    expressionWeight: 0.65,
+    minDurationSec: 2.4,
+    maxDurationSec: 3.6,
+    facing: 'pets',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'greet-cheer',
+  },
+  {
+    id: 'chat-lila',
+    waypoint: 'nearLila',
+    clips: ['Talk', 'Explain', 'Nod'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.7,
+    minDurationSec: 3.2,
+    maxDurationSec: 4.8,
+    facing: 'lila',
+    lilaClip: 'Sit_Talk',
+    lilaExpressionWeight: 0.75,
+    petReaction: 'duet',
+  },
+  {
+    id: 'sip-coffee',
+    waypoint: 'left',
+    clips: ['Sip_Coffee'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.5,
+    minDurationSec: 3.4,
+    maxDurationSec: 5.0,
+    facing: 'camera',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'duet',
+  },
+  {
+    id: 'check-phone',
+    waypoint: 'center',
+    clips: ['Look_Phone'],
+    expression: 'Smirk',
+    expressionWeight: 0.45,
+    minDurationSec: 3.2,
+    maxDurationSec: 4.8,
+    facing: 'camera',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'duet',
+  },
+  {
+    id: 'look-around',
+    waypoint: 'left',
+    clips: ['LookAround', 'Think', 'Idle'],
+    expression: 'Smile_Happy',
+    expressionWeight: 0.45,
+    minDurationSec: 2.8,
+    maxDurationSec: 4.2,
+    facing: 'camera',
+    lilaClip: 'Sit_Type',
+    lilaExpressionWeight: 0.45,
+    petReaction: 'duet',
+  },
 ];
 
-export function resolveRakaAmbientBeatIndex(elapsedSec: number): number {
-  const totalDuration = RAKA_AMBIENT_BEATS.reduce(
-    (sum, beat) => sum + beat.durationSec,
-    0
-  );
-  if (totalDuration <= 0) return 0;
-  let t = ((elapsedSec % totalDuration) + totalDuration) % totalDuration;
-  for (let i = 0; i < RAKA_AMBIENT_BEATS.length; i += 1) {
-    if (t < RAKA_AMBIENT_BEATS[i].durationSec) {
-      return i;
-    }
-    t -= RAKA_AMBIENT_BEATS[i].durationSec;
-  }
-  return 0;
-}
-
 function resolveStationaryFacing(
-  facing: RakaAmbientBeat['facing'],
+  facing: RakaAmbientActivity['facing'],
   homeRotY: number
 ): number {
   if (facing === 'pets') return Math.PI;
@@ -275,52 +353,130 @@ function resolveStationaryFacing(
   return homeRotY;
 }
 
-export function sampleRakaAmbientPose(
-  elapsedSec: number,
+export type RakaAmbientDirector = {
+  reset: () => RakaAmbientPose;
+  step: (dt: number) => RakaAmbientPose;
+};
+
+export function createRakaAmbientDirector(
   homePos: { x: number; y: number; z: number },
-  homeRotY: number
-): RakaAmbientPose {
-  const totalDuration = RAKA_AMBIENT_BEATS.reduce(
-    (sum, beat) => sum + beat.durationSec,
-    0
-  );
-  let t =
-    totalDuration > 0
-      ? ((elapsedSec % totalDuration) + totalDuration) % totalDuration
-      : 0;
-  let beatIndex = 0;
-  for (let i = 0; i < RAKA_AMBIENT_BEATS.length; i += 1) {
-    if (t < RAKA_AMBIENT_BEATS[i].durationSec) {
-      beatIndex = i;
-      break;
+  homeRotY: number,
+  rng: () => number = Math.random
+): RakaAmbientDirector {
+  let currentWaypoint: RakaWaypointId = 'center';
+  let targetWaypoint: RakaWaypointId = 'center';
+  let activeActivity: RakaAmbientActivity = RAKA_AMBIENT_ACTIVITIES[0];
+  let activeClip = 'Wave';
+  let phase: 'walking' | 'acting' = 'acting';
+  let phaseElapsed = 0;
+  let phaseDuration = 2.6;
+
+  const pickNextActivity = (): RakaAmbientActivity => {
+    const candidates = RAKA_AMBIENT_ACTIVITIES.filter(
+      (a) => a.id !== activeActivity.id
+    );
+    // Prefer moving to a new waypoint ~70% of the time so Raka keeps strolling
+    const differentSpot = candidates.filter(
+      (a) => a.waypoint !== currentWaypoint
+    );
+    const pool =
+      differentSpot.length > 0 && rng() < 0.72 ? differentSpot : candidates;
+    const idx = Math.floor(rng() * pool.length) % pool.length;
+    return pool[idx] ?? candidates[0] ?? RAKA_AMBIENT_ACTIVITIES[0];
+  };
+
+  const beginActivity = (activity: RakaAmbientActivity) => {
+    activeActivity = activity;
+    const clipIdx =
+      Math.floor(rng() * activity.clips.length) % activity.clips.length;
+    activeClip = activity.clips[clipIdx] ?? activity.clips[0];
+    targetWaypoint = activity.waypoint;
+    phaseElapsed = 0;
+
+    const [fx, fz] = RAKA_WAYPOINT_OFFSETS[currentWaypoint];
+    const [tx, tz] = RAKA_WAYPOINT_OFFSETS[targetWaypoint];
+    const dist = Math.hypot(tx - fx, tz - fz);
+
+    if (dist > 0.05) {
+      phase = 'walking';
+      phaseDuration = Math.max(0.8, dist / RAKA_WALK_SPEED_MPS);
+    } else {
+      phase = 'acting';
+      phaseDuration =
+        activity.minDurationSec +
+        rng() * (activity.maxDurationSec - activity.minDurationSec);
     }
-    t -= RAKA_AMBIENT_BEATS[i].durationSec;
-  }
+  };
 
-  const beat = RAKA_AMBIENT_BEATS[beatIndex] ?? RAKA_AMBIENT_BEATS[0];
-  const progress =
-    beat.durationSec > 0 ? Math.max(0, Math.min(1, t / beat.durationSec)) : 0;
+  const buildPose = (): RakaAmbientPose => {
+    const [fx, fz] = RAKA_WAYPOINT_OFFSETS[currentWaypoint];
+    const [tx, tz] = RAKA_WAYPOINT_OFFSETS[targetWaypoint];
 
-  const [fx, fz] = RAKA_WAYPOINT_OFFSETS[beat.from];
-  const [tx, tz] = RAKA_WAYPOINT_OFFSETS[beat.to];
-  const dx = tx - fx;
-  const dz = tz - fz;
-  const isMoving = Math.hypot(dx, dz) > 1e-4;
+    if (phase === 'walking') {
+      const t = Math.max(0, Math.min(1, phaseElapsed / phaseDuration));
+      const dx = tx - fx;
+      const dz = tz - fz;
+      return {
+        phase: 'walking',
+        activityId: activeActivity.id,
+        clip: 'Walk',
+        expression: 'Smile_Happy',
+        expressionWeight: 0.45,
+        x: homePos.x + fx + dx * t,
+        y: homePos.y,
+        z: homePos.z + fz + dz * t,
+        rotY: Math.atan2(dx, dz),
+        lilaClip: 'Sit_Type',
+        lilaExpressionWeight: 0.45,
+        petReaction: 'duet',
+      };
+    }
+
+    return {
+      phase: 'acting',
+      activityId: activeActivity.id,
+      clip: activeClip,
+      expression: activeActivity.expression,
+      expressionWeight: activeActivity.expressionWeight,
+      x: homePos.x + tx,
+      y: homePos.y,
+      z: homePos.z + tz,
+      rotY: resolveStationaryFacing(activeActivity.facing, homeRotY),
+      lilaClip: activeActivity.lilaClip,
+      lilaExpressionWeight: activeActivity.lilaExpressionWeight,
+      petReaction: activeActivity.petReaction,
+    };
+  };
 
   return {
-    beatIndex,
-    clip: beat.clip,
-    expression: beat.expression,
-    expressionWeight: beat.expressionWeight,
-    x: homePos.x + fx + dx * progress,
-    y: homePos.y,
-    z: homePos.z + fz + dz * progress,
-    rotY: isMoving
-      ? Math.atan2(dx, dz)
-      : resolveStationaryFacing(beat.facing, homeRotY),
-    lilaClip: beat.lilaClip,
-    lilaExpressionWeight: beat.lilaExpressionWeight,
-    petReaction: beat.petReaction,
+    reset() {
+      currentWaypoint = 'center';
+      targetWaypoint = 'center';
+      activeActivity = RAKA_AMBIENT_ACTIVITIES[0];
+      activeClip = 'Wave';
+      phase = 'acting';
+      phaseElapsed = 0;
+      phaseDuration = 2.4;
+      return buildPose();
+    },
+
+    step(dt: number) {
+      phaseElapsed += Math.max(0, dt);
+      if (phaseElapsed >= phaseDuration) {
+        if (phase === 'walking') {
+          currentWaypoint = targetWaypoint;
+          phase = 'acting';
+          phaseElapsed = 0;
+          phaseDuration =
+            activeActivity.minDurationSec +
+            rng() *
+              (activeActivity.maxDurationSec - activeActivity.minDurationSec);
+        } else {
+          beginActivity(pickNextActivity());
+        }
+      }
+      return buildPose();
+    },
   };
 }
 
