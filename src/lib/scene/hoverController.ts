@@ -121,7 +121,8 @@ export function createHoverController(
 
     if (!obj || !rest || prefersReducedMotion || isSoftwareGl) return;
 
-    const isCharacter = id.startsWith('Character_');
+    const isCharacter =
+      id.startsWith('Character_') || id.startsWith('Pet_');
     const duration = isHovered ? profile.inDuration : profile.outDuration;
     const ease = isHovered ? profile.inEase : profile.outEase;
 
@@ -185,7 +186,7 @@ export function createHoverController(
   const onPointerMove = (e: PointerEvent) => {
     const result = performRaycast(e.clientX, e.clientY);
     const nextId = result?.hitId ?? null;
-    domElement.style.cursor = resolveHoverCursor(nextId);
+    domElement.dataset.cozyCursor = resolveHoverCursor(nextId);
     setHoveredTarget(nextId);
 
     if (
@@ -207,7 +208,7 @@ export function createHoverController(
 
   const onPointerLeave = () => {
     setHoveredTarget(null);
-    domElement.style.cursor = 'grab';
+    domElement.dataset.cozyCursor = 'grab';
     opts.onHoverChange?.(null);
   };
 

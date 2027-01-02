@@ -4,16 +4,32 @@ export type ModalId = 'packs' | 'cast' | 'free-raka' | 'studio';
 
 export type CharacterId = 'raka' | 'lila';
 
+export type PetId = 'milo' | 'cuking';
+
+export type PairedInteractionId =
+  | 'pet-head'
+  | 'shake-paw'
+  | 'feed-pet'
+  | 'throw-ball'
+  | 'chat-cuking'
+  | 'feed-cuking'
+  | 'play-cuking';
+
+export type LabSubjectId = CharacterId | PetId | 'paired';
+
+export type PetSpecies = 'dog' | 'cat';
+
 export type HotspotId =
   | 'Sign_Packs'
   | 'Sign_Cast'
   | 'Sign_Free'
   | 'Sign_Studio'
-  | 'Prop_PetCorner'
   | 'Prop_DeskLamp'
   | 'Prop_CoffeeMug'
   | 'Character_Raka'
-  | 'Character_Lila';
+  | 'Character_Lila'
+  | 'Pet_Milo'
+  | 'Pet_Cuking';
 
 export type DecorativePropId =
   | 'Prop_Headphones'
@@ -28,7 +44,7 @@ export type HoverTargetId = HotspotId | DecorativePropId;
 
 export type HotspotAction =
   | { kind: 'modal'; modal: ModalId; section?: 'vol1' | 'vol2' }
-  | { kind: 'character'; characterId: CharacterId }
+  | { kind: 'character'; characterId: LabSubjectId }
   | { kind: 'toggle-mood' }
   | { kind: 'coffee-steam' };
 
@@ -46,6 +62,25 @@ export type RosterCharacter = {
   signatureClip?: string;
   accessoryMorph?: string;
   inFreeSample?: boolean;
+};
+
+export type PetRosterEntry = {
+  id: string;
+  name: string;
+  breed: string;
+  species: PetSpecies;
+  rigName: 'RIG_CozyCanine' | 'RIG_CozyFeline';
+  heightMeters: number;
+  triangles: string;
+  materials: number;
+  glbSizeMb: string;
+  inFreeSample?: boolean;
+};
+
+export type PetExpressionPreset = {
+  id: string;
+  label: string;
+  weights: Readonly<Record<string, number>>;
 };
 
 export type PackEdition = {

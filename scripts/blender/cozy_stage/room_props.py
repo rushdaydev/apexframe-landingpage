@@ -242,19 +242,11 @@ def build_room_props(mats, prop_parts):
     prop_coffee = join_objects(mug_parts, "Prop_CoffeeMug", pivot=(mug_x, mug_y, 0.757))
 
     pet_x, pet_y = 0.78, 0.92
-    pet_parts = [
-        create_cylinder("PetBed_Outer", 0.36, 0.14, (pet_x, pet_y, 0.07), mat=mats["coral"], vertices=28, bevel=0.048),
-        create_sphere("PetBed_Inner", 1.0, (0.27, 0.27, 0.058), (pet_x, pet_y, 0.115), mat=mats["cream"], segments=24, rings=14),
-        create_sphere("Kitty_Body", 0.16, (1.2, 0.95, 0.78), (pet_x - 0.02, pet_y + 0.01, 0.215), (0, 0, 0.4), mat=mats["pet_fur"], segments=22, rings=14),
-        create_sphere("Kitty_Head", 0.13, (1.05, 1.0, 0.95), (pet_x + 0.11, pet_y - 0.06, 0.275), (0, 0, -0.5), mat=mats["pet_fur"], segments=22, rings=14),
-        create_sphere("Kitty_EarL", 0.05, (0.7, 0.6, 1.35), (pet_x + 0.06, pet_y - 0.12, 0.375), (0.2, -0.2, 0), mat=mats["pet_fur"], segments=12, rings=8),
-        create_sphere("Kitty_EarR", 0.05, (0.7, 0.6, 1.35), (pet_x + 0.17, pet_y - 0.02, 0.375), (-0.15, 0.25, 0), mat=mats["pet_fur"], segments=12, rings=8),
-        create_sphere("Kitty_Nose", 0.02, (1.1, 0.8, 0.8), (pet_x + 0.19, pet_y - 0.13, 0.265), mat=mats["pet_nose"], segments=10, rings=8),
-        create_sphere("Kitty_Tail", 0.045, (2.2, 0.7, 0.7), (pet_x - 0.14, pet_y - 0.08, 0.195), (0, 0, 0.8), mat=mats["pet_fur"], segments=12, rings=8),
-        create_cylinder("PetBowl", 0.10, 0.065, (pet_x + 0.44, pet_y - 0.18, 0.032), mat=mats["mint"], vertices=22, bevel=0.016),
-        create_cylinder("PetFood", 0.075, 0.02, (pet_x + 0.44, pet_y - 0.18, 0.06), mat=mats["oak_dark"], vertices=16, bevel=0.005),
-    ]
-    prop_pet = join_objects(pet_parts, "Prop_PetCorner", pivot=(pet_x, pet_y, 0.0))
+    add_empty_pet = bpy.data.objects.new("Spot_PetCorner", None)
+    add_empty_pet.empty_display_type = "PLAIN_AXES"
+    add_empty_pet.empty_display_size = 0.25
+    add_empty_pet.location = (pet_x, pet_y, 0.0)
+    bpy.context.collection.objects.link(add_empty_pet)
 
     sign_specs = [
         ("Sign_Packs",  "PACKS",      1.98,  0.028),
@@ -293,7 +285,6 @@ def build_room_props(mats, prop_parts):
         "chair": prop_chair,
         "lamp": prop_lamp,
         "coffee": prop_coffee,
-        "pet": prop_pet,
         "clock": prop_clock,
         "shelf_books": prop_shelf_books,
         "boba": prop_boba,

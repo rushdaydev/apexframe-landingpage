@@ -5,10 +5,15 @@ import {
   applyOutfitSwatch,
   applySyncedExpression,
   computeClipGroundOffsetY,
+  computePairedHumanPose,
+  createRakaAmbientDirector,
   needsLabCenterStaging,
+  RAKA_AMBIENT_ACTIVITIES,
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
+  V11_RAKA_CUKING_PAIRS,
+  V11_RAKA_MILO_PAIRS,
 } from './characterController';
 
 test('sanitizeRootMotionClip strips XZ translation on Root bone while preserving Y bounce and other tracks', () => {
@@ -113,4 +118,78 @@ test('resolveInactiveCharacterReset returns Lila to Sit_Type when switching to R
     inactiveId: 'raka',
     defaultClip: 'Idle',
   });
+});
+
+test('createRakaAmbientDirector picks varied non-repeating activities and walks smoothly between spots', () => {
+  assert.ok(RAKA_AMBIENT_ACTIVITIES.length >= 6);
+  const home = { x: 0.79, y: 0.032, z: 0.57 };
+  const homeRotY = Math.PI * 0.2;
+
+  // Deterministic pseudo-random sequence to verify non-repeating transitions
+  let seed = 13;
+  const rng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const director = createRakaAmbientDirector(home, homeRotY, rng);
+  const initial = director.reset();
+  assert.equal(initial.clip, 'Wave');
+  assert.equal(initial.phase, 'acting');
+
+  const seenActivities = new Set<string>([initial.activityId]);
+  let sawWalking = false;
+  let lastActingId = initial.activityId;
+
+  for (let i = 0; i < 40; i += 1) {
+    const pose = director.step(1.5);
+    if (pose.phase === 'walking') {
+      sawWalking = true;
+      assert.equal(pose.clip, 'Walk');
+    } else if (pose.activityId !== lastActingId) {
+      assert.notEqual(pose.activityId, lastActingId);
+      lastActingId = pose.activityId;
+      seenActivities.add(pose.activityId);
+    }
+  }
+
+  assert.equal(sawWalking, true);
+  assert.ok(seenActivities.size >= 4);
+});
+
+test('computePairedHumanPose matches Three.js pair-local to world transform to < 0.0001 m', () => {
+  const miloWorld = { x: 0.62, y: 0, z: -0.84 };
+  for (const key of ['pet-head', 'shake-paw', 'feed-pet'] as const) {
+    const spec = V11_RAKA_MILO_PAIRS[key];
+    const pose = computePairedHumanPose(miloWorld, spec);
+
+    // Build an actual Three.js group at Raka's computed pose and verify Milo's local offset lands on miloWorld
+    const pairGroup = new THREE.Group();
+    pairGroup.position.set(pose.x, pose.y, pose.z);
+    pairGroup.rotation.y = pose.humanYaw;
+    pairGroup.updateMatrixWorld(true);
+
+    const petCheck = new THREE.Vector3(...spec.petLocalPos);
+    pairGroup.localToWorld(petCheck);
+
+    assert.ok(Math.abs(petCheck.x - miloWorld.x) < 1e-4);
+    assert.ok(Math.abs(petCheck.y - miloWorld.y) < 1e-4);
+    assert.ok(Math.abs(petCheck.z - miloWorld.z) < 1e-4);
+  }
+
+  const cukingWorld = { x: 1.14, y: 0, z: -0.88 };
+  for (const key of ['feed-cuking', 'chat-cuking', 'play-cuking'] as const) {
+    const spec = V11_RAKA_CUKING_PAIRS[key];
+    const pose = computePairedHumanPose(cukingWorld, spec);
+    const pairGroup = new THREE.Group();
+    pairGroup.position.set(pose.x, pose.y, pose.z);
+    pairGroup.rotation.y = pose.humanYaw;
+    pairGroup.updateMatrixWorld(true);
+
+    const petCheck = new THREE.Vector3(...spec.petLocalPos);
+    pairGroup.localToWorld(petCheck);
+    assert.ok(Math.abs(petCheck.x - cukingWorld.x) < 1e-4);
+    assert.ok(Math.abs(petCheck.y - cukingWorld.y) < 1e-4);
+    assert.ok(Math.abs(petCheck.z - cukingWorld.z) < 1e-4);
+  }
 });

@@ -46,7 +46,6 @@ export const STAGE_HOTSPOT_IDS: readonly HotspotId[] = [
   'Sign_Cast',
   'Sign_Free',
   'Sign_Studio',
-  'Prop_PetCorner',
   'Prop_DeskLamp',
   'Prop_CoffeeMug',
 ] as const;
@@ -95,23 +94,6 @@ export const HOVER_MOTION_PROFILES: Record<HoverTargetId, HoverMotionProfile> = 
   Sign_Free: SIGN_PROFILE,
   Sign_Studio: SIGN_PROFILE,
 
-  Prop_PetCorner: {
-    scale: 1.14,
-    // Kirby-style playful vertical hop
-    liftY: 0.075,
-    rotX: -0.05,
-    rotY: 0.04,
-    rotZ: 0.06,
-    inDuration: 0.42,
-    outDuration: 0.34,
-    inEase: 'back.out(2.0)',
-    outEase: 'power2.out',
-    clickable: true,
-    showTooltip: true,
-    hitboxPad: 0.03,
-    shaderBoost: 0.9,
-  },
-
   Prop_DeskLamp: {
     scale: 1.24,
     liftY: 0.024,
@@ -146,6 +128,14 @@ export const HOVER_MOTION_PROFILES: Record<HoverTargetId, HoverMotionProfile> = 
 
   Character_Raka: CHARACTER_PROFILE,
   Character_Lila: CHARACTER_PROFILE,
+  Pet_Milo: {
+    ...CHARACTER_PROFILE,
+    scale: 1.08,
+  },
+  Pet_Cuking: {
+    ...CHARACTER_PROFILE,
+    scale: 1.09,
+  },
 
   Prop_Headphones: {
     scale: 1.46,
@@ -271,7 +261,9 @@ export function shouldShowHoverTooltip(
 ): boolean {
   const profile = HOVER_MOTION_PROFILES[id];
   if (!profile.showTooltip) return false;
-  if (labActive && id.startsWith('Character_')) return false;
+  if (labActive && (id.startsWith('Character_') || id.startsWith('Pet_'))) {
+    return false;
+  }
   return true;
 }
 

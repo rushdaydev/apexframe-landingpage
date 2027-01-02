@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { SHOWCASE_CHARACTERS } from '@/data/cozyCatalog';
+import { SHOWCASE_CHARACTERS, SHOWCASE_PETS } from '@/data/cozyCatalog';
 import {
   DECORATIVE_PROP_IDS,
   STAGE_HOTSPOT_IDS,
@@ -14,11 +15,16 @@ import {
   type SpinningPcFan,
 } from '@/lib/cozyPcFans';
 import {
-  COFFEE_MUG_GLB_URL,
-  DEFAULT_PROP_BINDINGS_CONFIG,
-  loadPhoneClearanceConfig,
-  loadPropBindingsConfig,
-  PHONE_GLB_URL,
+  DEFAULT_PET_INTERACTIONS,
+  FOOD_BOWL_GLB_URL,
+  isPetSubject,
+  loadMiloExtraClips,
+  loadPetInteractionsConfig,
+  WATER_BOWL_GLB_URL,
+} from '@/lib/petController';
+import {
+  FETCH_BALL_GLB_URL,
+  loadThrowBallTrackConfig,
 } from '@/lib/rigLabProps';
 import { createAmbientEffects } from '@/lib/scene/ambientEffects';
 import {
@@ -33,6 +39,7 @@ import {
   createHoverController,
   type HoverTooltipState,
 } from '@/lib/scene/hoverController';
+import { createPetRigManager } from '@/lib/scene/petRigManager';
 import {
   createBakedStageMaterial,
   createContactShadowTexture,
@@ -42,6 +49,8 @@ import type {
   CharacterId,
   HotspotId,
   HoverTargetId,
+  LabSubjectId,
+  PairedInteractionId,
   RecolorSwatch,
   ThemeMood,
 } from '@/types/universe.types';
@@ -49,6 +58,8 @@ import type {
 export { getResponsivePreset, type CameraFocusPreset, type HoverTooltipState };
 
 export type CozySceneCallbacks = {
+  skipIntroSweep?: boolean;
+  deferDioramaReveal?: boolean;
   onProgress?: (progress01: number, label: string) => void;
   onHoverChange?: (hover: HoverTooltipState | null) => void;
   onHoverTargetEnter?: (targetId: HoverTargetId) => void;
@@ -60,20 +71,29 @@ export type CozySceneCallbacks = {
 export type CozySceneApi = {
   setMood: (mood: ThemeMood) => void;
   focusCamera: (preset: CameraFocusPreset) => void;
-  playCharacterClip: (characterId: CharacterId, clipName: string) => void;
+  playDioramaReveal: () => void;
+  playCharacterClip: (subjectId: LabSubjectId, clipName: string) => void;
   setCharacterExpression: (
-    characterId: CharacterId,
+    subjectId: LabSubjectId,
     expressionName: string
   ) => void;
   recolorCharacterOutfit: (
     characterId: CharacterId,
     swatch: RecolorSwatch | null
   ) => void;
-  enterCharacterLab: (characterId: CharacterId) => void;
+  enterCharacterLab: (subjectId: LabSubjectId) => void;
+  playPairedInteraction: (pairId: PairedInteractionId) => void;
   exitCharacterLab: () => void;
   triggerCoffeeSteamBurst: () => void;
   dispose: () => void;
 };
+
+const SIGN_WAVE_ORDER: readonly HoverTargetId[] = [
+  'Sign_Packs',
+  'Sign_Cast',
+  'Sign_Free',
+  'Sign_Studio',
+] as const;
 
 const STAGE_ASSETS = {
   stageGlb: '/models/stage/cozy-room-stage.glb',
@@ -85,19 +105,22 @@ const STAGE_ASSETS = {
   backdropNight: '/models/stage/stage-backdrop-night.webp',
 } as const;
 
-function detectSoftwareWebGL(): boolean {
+function isSoftwareRendererContext(
+  gl: WebGLRenderingContext | WebGL2RenderingContext | null
+): boolean {
   try {
-    const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
     return true;
   }
 }
+
+const yieldToMain = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 function loadGltf(loader: GLTFLoader, url: string): Promise<GLTF> {
   return new Promise((resolve, reject) => {
@@ -133,7 +156,6 @@ export function mountCozyRoomScene(
   container: HTMLElement,
   callbacks: CozySceneCallbacks = {}
 ): CozySceneApi {
-  const isSoftwareGl = detectSoftwareWebGL();
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -147,14 +169,16 @@ export function mountCozyRoomScene(
 
   const camera = new THREE.PerspectiveCamera(32, initialAspect, 0.1, 180);
   const initialOverview = getResponsivePreset('overview', initialAspect);
+  const skipIntro = Boolean(callbacks.skipIntroSweep) || prefersReducedMotion;
   camera.position.set(
-    ...(prefersReducedMotion ? initialOverview.pos : INTRO_START_POS)
+    ...(skipIntro ? initialOverview.pos : INTRO_START_POS)
   );
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl,
+    antialias: true,
     powerPreference: 'high-performance',
   });
+  const isSoftwareGl = isSoftwareRendererContext(renderer.getContext());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -165,6 +189,7 @@ export function mountCozyRoomScene(
   renderer.shadowMap.enabled = false;
   renderer.domElement.className =
     'block h-full w-full touch-none select-none cursor-grab active:cursor-grabbing';
+  renderer.domElement.dataset.cozyCursor = 'grab';
   renderer.domElement.setAttribute('role', 'img');
   renderer.domElement.setAttribute(
     'aria-label',
@@ -172,12 +197,7 @@ export function mountCozyRoomScene(
   );
   container.appendChild(renderer.domElement);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = new RoomEnvironment();
-  const envTarget = pmrem.fromScene(roomEnv, 0.04);
-  scene.environment = envTarget.texture;
-  roomEnv.dispose();
-  pmrem.dispose();
+  let envTarget: THREE.WebGLRenderTarget | null = null;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...initialOverview.target);
@@ -238,6 +258,18 @@ export function mountCozyRoomScene(
       hoverController.registerCharacter(hotspotId, holder),
   });
 
+  const petManager = createPetRigManager({
+    scene,
+    shadowTex,
+    ownedGeometries,
+    ownedMaterials,
+    characterMaterials,
+    prefersReducedMotion,
+    isSoftwareGl,
+    onRegisterPetHover: (hotspotId, holder) =>
+      hoverController.registerCharacter(hotspotId, holder),
+  });
+
   const ambientEffects = createAmbientEffects(
     scene,
     ownedGeometries,
@@ -249,6 +281,16 @@ export function mountCozyRoomScene(
   let lastNow = performance.now();
   let elapsedSec = 0;
   let activeCameraTween: gsap.core.Timeline | null = null;
+  let activeRevealTimeline: gsap.core.Timeline | null = null;
+  let revealPlayed = false;
+  const revealTargets = new Map<
+    HoverTargetId,
+    { node: THREE.Object3D; restScale: THREE.Vector3 }
+  >();
+  const shouldDeferReveal =
+    Boolean(callbacks.deferDioramaReveal) &&
+    !prefersReducedMotion &&
+    !isSoftwareGl;
 
   const stopCameraTween = () => {
     if (activeCameraTween) {
@@ -298,6 +340,7 @@ export function mountCozyRoomScene(
     elapsedSec += dt;
 
     characterManager.update(dt, elapsedSec);
+    petManager.update(dt, characterManager.getPetStoryReaction());
     stepSpinningPcFans(pcSpinningFans, dt, prefersReducedMotion);
     ambientEffects.update(dt, elapsedSec, moodController.nightMix.value);
 
@@ -310,8 +353,51 @@ export function mountCozyRoomScene(
   }
 
   const gltfLoader = new GLTFLoader();
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   const texLoader = new THREE.TextureLoader();
   const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+
+  const roomNightMaterials: THREE.ShaderMaterial[] = [];
+  const propsNightMaterials: THREE.ShaderMaterial[] = [];
+  const backdropNightMaterials: THREE.ShaderMaterial[] = [];
+  let nightTexturesLoaded = false;
+  let nightTexturesPromise: Promise<void> | null = null;
+  let desiredMood: ThemeMood = 'day';
+
+  const ensureNightTexturesLoaded = (): Promise<void> => {
+    if (nightTexturesLoaded) return Promise.resolve();
+    if (nightTexturesPromise) return nightTexturesPromise;
+    nightTexturesPromise = Promise.all([
+      loadTexture(texLoader, STAGE_ASSETS.roomNight, stageAnisotropy),
+      loadTexture(texLoader, STAGE_ASSETS.propsNight, stageAnisotropy),
+      loadTexture(texLoader, STAGE_ASSETS.backdropNight, stageAnisotropy),
+    ])
+      .then(([roomNightTex, propsNightTex, backdropNightTex]) => {
+        if (disposed) {
+          roomNightTex.dispose();
+          propsNightTex.dispose();
+          backdropNightTex.dispose();
+          return;
+        }
+        ownedTextures.add(roomNightTex);
+        ownedTextures.add(propsNightTex);
+        ownedTextures.add(backdropNightTex);
+        for (const mat of roomNightMaterials) {
+          mat.uniforms.uNightMap.value = roomNightTex;
+        }
+        for (const mat of propsNightMaterials) {
+          mat.uniforms.uNightMap.value = propsNightTex;
+        }
+        for (const mat of backdropNightMaterials) {
+          mat.uniforms.uNightMap.value = backdropNightTex;
+        }
+        nightTexturesLoaded = true;
+      })
+      .catch(() => {
+        nightTexturesPromise = null;
+      });
+    return nightTexturesPromise;
+  };
 
   const totalSteps = 13;
   let completedSteps = 0;
@@ -331,102 +417,96 @@ export function mountCozyRoomScene(
       reportStep('Loading daytime room lighting...');
       return t;
     }),
-    loadTexture(texLoader, STAGE_ASSETS.roomNight, stageAnisotropy).then(
-      (t) => {
-        reportStep('Loading night room lighting...');
-        return t;
-      }
-    ),
     loadTexture(texLoader, STAGE_ASSETS.propsDay, stageAnisotropy).then((t) => {
       reportStep('Loading daytime room props...');
       return t;
     }),
-    loadTexture(texLoader, STAGE_ASSETS.propsNight, stageAnisotropy).then(
-      (t) => {
-        reportStep('Loading night room props...');
-        return t;
-      }
-    ),
     loadTexture(texLoader, STAGE_ASSETS.backdropDay, stageAnisotropy).then(
       (t) => {
         reportStep('Loading daytime backdrop...');
         return t;
       }
     ),
-    loadTexture(texLoader, STAGE_ASSETS.backdropNight, stageAnisotropy).then(
-      (t) => {
-        reportStep('Loading night backdrop...');
-        return t;
-      }
-    ),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.raka.modelUrl).then((g) => {
-      reportStep('Loading Raka (26 clips)...');
+      reportStep('Loading Raka (30 clips)...');
       return g;
     }),
     loadGltf(gltfLoader, SHOWCASE_CHARACTERS.lila.modelUrl).then((g) => {
-      reportStep('Loading Lila (26 clips)...');
+      reportStep('Loading Lila (30 clips)...');
       return g;
     }),
-    loadGltf(gltfLoader, PHONE_GLB_URL).then((g) => {
-      reportStep('Loading hand props...');
+    loadGltf(gltfLoader, SHOWCASE_PETS.milo.modelUrl).then((g) => {
+      reportStep('Loading Milo (30 clips)...');
       return g;
     }),
-    loadGltf(gltfLoader, COFFEE_MUG_GLB_URL).then((g) => {
-      reportStep('Loading coffee mug prop...');
+    loadGltf(gltfLoader, SHOWCASE_PETS.cuking.modelUrl).then((g) => {
+      reportStep('Loading Cuking (30 clips)...');
       return g;
     }),
-    loadPropBindingsConfig().then((res) => {
-      reportStep('Setting up hand sockets...');
-      return res.data ?? DEFAULT_PROP_BINDINGS_CONFIG;
+    loadGltf(gltfLoader, FOOD_BOWL_GLB_URL).then((g) => {
+      reportStep('Loading pet food bowl...');
+      return g;
     }),
-    loadPhoneClearanceConfig().then((res) => {
-      reportStep('Finishing character setup...');
+    loadGltf(gltfLoader, WATER_BOWL_GLB_URL).then((g) => {
+      reportStep('Loading pet water bowl...');
+      return g;
+    }),
+    loadPetInteractionsConfig().then((res) => {
+      reportStep('Loading pet feeding profiles...');
+      return res.data ?? DEFAULT_PET_INTERACTIONS;
+    }),
+    loadGltf(gltfLoader, FETCH_BALL_GLB_URL).then((g) => {
+      reportStep('Loading fetch ball prop...');
+      return g;
+    }),
+    loadThrowBallTrackConfig().then((res) => {
+      reportStep('Finishing studio setup...');
       return res.data;
     }),
   ])
     .then(
-      ([
+      async ([
         stageGltf,
         roomDayTex,
-        roomNightTex,
         propsDayTex,
-        propsNightTex,
         backdropDayTex,
-        backdropNightTex,
         rakaGltf,
         lilaGltf,
-        phoneGltf,
-        mugGltf,
-        propBindings,
-        phoneClearance,
+        miloGltf,
+        cukingGltf,
+        foodBowlGltf,
+        waterBowlGltf,
+        petInteractions,
+        fetchBallGltf,
+        throwBallTrack,
       ]) => {
         if (disposed) {
           roomDayTex.dispose();
-          roomNightTex.dispose();
           propsDayTex.dispose();
-          propsNightTex.dispose();
           backdropDayTex.dispose();
-          backdropNightTex.dispose();
           disposeObjectTree(stageGltf.scene);
           disposeObjectTree(rakaGltf.scene);
           disposeObjectTree(lilaGltf.scene);
-          disposeObjectTree(phoneGltf.scene);
-          disposeObjectTree(mugGltf.scene);
+          disposeObjectTree(miloGltf.scene);
+          disposeObjectTree(cukingGltf.scene);
+          disposeObjectTree(foodBowlGltf.scene);
+          disposeObjectTree(waterBowlGltf.scene);
+          disposeObjectTree(fetchBallGltf.scene);
           return;
         }
 
         ownedTextures.add(roomDayTex);
-        ownedTextures.add(roomNightTex);
         ownedTextures.add(propsDayTex);
-        ownedTextures.add(propsNightTex);
         ownedTextures.add(backdropDayTex);
-        ownedTextures.add(backdropNightTex);
         loadedGltfRoots.push(
           stageGltf.scene,
           rakaGltf.scene,
           lilaGltf.scene,
-          phoneGltf.scene,
-          mugGltf.scene
+          miloGltf.scene,
+          cukingGltf.scene,
+          foodBowlGltf.scene,
+          waterBowlGltf.scene,
+          fetchBallGltf.scene
         );
 
         const stageRoot = stageGltf.scene;
@@ -435,22 +515,25 @@ export function mountCozyRoomScene(
 
         const sharedRoomMat = createBakedStageMaterial(
           roomDayTex,
-          roomNightTex,
+          roomDayTex,
           moodController.nightMix,
           ownedMaterials
         );
         const sharedPropsMat = createBakedStageMaterial(
           propsDayTex,
-          propsNightTex,
+          propsDayTex,
           moodController.nightMix,
           ownedMaterials
         );
         const sharedBackdropMat = createBakedStageMaterial(
           backdropDayTex,
-          backdropNightTex,
+          backdropDayTex,
           moodController.nightMix,
           ownedMaterials
         );
+        roomNightMaterials.push(sharedRoomMat);
+        propsNightMaterials.push(sharedPropsMat);
+        backdropNightMaterials.push(sharedBackdropMat);
 
         const resolveStaticAtlasMat = (
           node: THREE.Object3D
@@ -475,6 +558,7 @@ export function mountCozyRoomScene(
         let spotLila = new THREE.Vector3(-0.58, 0, -0.44);
         let spotRaka = new THREE.Vector3(0.45, 0.032, 0.35);
         let labCenterPos = new THREE.Vector3(0.35, 0.028, 0.42);
+        let petCornerAnchor = new THREE.Vector3(0.78, 0, -0.92);
         let stringLightMat: THREE.MeshBasicMaterial | null = null;
         let windowGlowMat: THREE.MeshBasicMaterial | null = null;
 
@@ -489,6 +573,10 @@ export function mountCozyRoomScene(
           }
           if (node.name === 'Spot_LabCenter') {
             labCenterPos = node.position.clone();
+            return;
+          }
+          if (node.name === 'Spot_PetCorner') {
+            petCornerAnchor = node.position.clone();
             return;
           }
 
@@ -515,10 +603,11 @@ export function mountCozyRoomScene(
             const hoverId = node.name as HoverTargetId;
             const interactiveMat = createBakedStageMaterial(
               propsDayTex,
-              propsNightTex,
+              propsDayTex,
               moodController.nightMix,
               ownedMaterials
             );
+            propsNightMaterials.push(interactiveMat);
             hoverController.registerStageNode(hoverId, node, interactiveMat);
 
             if (hoverId === 'Prop_CoffeeMug') {
@@ -530,6 +619,14 @@ export function mountCozyRoomScene(
                   (mugBox.min.z + mugBox.max.z) / 2
                 )
               );
+            }
+
+            // Keep all baked-shadow props at full rest scale (never scale 0 -> zero dark AO holes!)
+            if (shouldDeferReveal && SIGN_WAVE_ORDER.includes(hoverId)) {
+              revealTargets.set(hoverId, {
+                node,
+                restScale: node.scale.clone(),
+              });
             }
             return;
           }
@@ -550,28 +647,108 @@ export function mountCozyRoomScene(
 
         moodController.setEmissiveAccents(stringLightMat, windowGlowMat);
 
+        await yieldToMain();
+        if (disposed) return;
+
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envTarget = pmrem.fromScene(roomEnv, 0.04);
+        scene.environment = envTarget.texture;
+        roomEnv.dispose();
+        pmrem.dispose();
+
+        await yieldToMain();
+        if (disposed) return;
+
+        const miloHomePos = new THREE.Vector3(
+          petCornerAnchor.x - 0.16,
+          petCornerAnchor.y,
+          petCornerAnchor.z + 0.08
+        );
+        const cukingHomePos = new THREE.Vector3(
+          petCornerAnchor.x + 0.36,
+          petCornerAnchor.y,
+          petCornerAnchor.z + 0.04
+        );
+
         characterManager.mountCharacters({
           rakaGltf,
           lilaGltf,
-          phoneScene: phoneGltf.scene,
-          mugScene: mugGltf.scene,
-          propBindings,
-          phoneClearance,
+          fetchBallScene: fetchBallGltf.scene,
+          throwBallTrack,
           spotLila,
           spotRaka,
           labCenterPos,
+          miloHomePos,
+          cukingHomePos,
         });
 
+        await yieldToMain();
+        if (disposed) return;
+
+        petManager.mountPets({
+          miloGltf,
+          cukingGltf,
+          miloExtraClips: [],
+          foodBowlScene: foodBowlGltf.scene,
+          waterBowlScene: waterBowlGltf.scene,
+          interactions: petInteractions,
+          petCornerAnchor,
+        });
+
+        await yieldToMain();
+        if (disposed) return;
+
+        if (shouldDeferReveal) {
+          const ov = getResponsivePreset('overview', camera.aspect);
+          const targetVec = new THREE.Vector3(...ov.target);
+          const posVec = new THREE.Vector3(...ov.pos);
+          const offset = posVec.clone().sub(targetVec).multiplyScalar(1.09);
+          camera.position.copy(targetVec.clone().add(offset));
+          camera.position.y += 0.25;
+          controls.update();
+        }
+
         if (!isSoftwareGl) {
-          renderer.compile(scene, camera);
+          if (typeof renderer.compileAsync === 'function') {
+            await renderer.compileAsync(scene, camera);
+            if (disposed) return;
+          } else {
+            renderer.compile(scene, camera);
+          }
         }
         lastNow = performance.now();
         renderOnce();
         callbacks.onReady?.();
 
-        if (!prefersReducedMotion) {
+        if (desiredMood === 'night') {
+          void ensureNightTexturesLoaded().then(() => {
+            if (!disposed && desiredMood === 'night') {
+              moodController.setMood('night');
+            }
+          });
+        }
+
+        // Defer 912 KB paired Milo clips until after initial room render
+        void loadMiloExtraClips().then((res) => {
+          if (!disposed && res.data && res.data.length > 0) {
+            petManager.registerExtraClips(res.data);
+          }
+        });
+
+        if (!skipIntro) {
           const overview = getResponsivePreset('overview', camera.aspect);
           animateCameraTo(overview.pos, overview.target, 1.35);
+        }
+
+        if (shouldDeferReveal) {
+          const ov = getResponsivePreset('overview', camera.aspect);
+          const targetVec = new THREE.Vector3(...ov.target);
+          const posVec = new THREE.Vector3(...ov.pos);
+          const offset = posVec.clone().sub(targetVec).multiplyScalar(1.09);
+          camera.position.copy(targetVec.clone().add(offset));
+          camera.position.y += 0.25;
+          controls.update();
         }
 
         if (!isSoftwareGl) {
@@ -588,6 +765,15 @@ export function mountCozyRoomScene(
 
   return {
     setMood(mood: ThemeMood) {
+      desiredMood = mood;
+      if (mood === 'night' && !nightTexturesLoaded) {
+        void ensureNightTexturesLoaded().then(() => {
+          if (!disposed && desiredMood === 'night') {
+            moodController.setMood('night');
+          }
+        });
+        return;
+      }
       moodController.setMood(mood);
     },
 
@@ -596,16 +782,77 @@ export function mountCozyRoomScene(
       animateCameraTo(cfg.pos, cfg.target, 0.95);
     },
 
-    playCharacterClip(characterId: CharacterId, clipName: string) {
-      const nextPreset = characterManager.playClip(characterId, clipName);
+    playDioramaReveal() {
+      if (disposed || revealPlayed) return;
+      revealPlayed = true;
+      activeRevealTimeline?.kill();
+      const tl = gsap.timeline();
+
+      // Snappy diorama spring-in (keeps room + characters + pets 100% grounded, zero black AO holes)
+      const ov = getResponsivePreset('overview', camera.aspect);
+      tl.to(
+        camera.position,
+        {
+          x: ov.pos[0],
+          y: ov.pos[1],
+          z: ov.pos[2],
+          duration: 0.65,
+          ease: 'back.out(1.25)',
+        },
+        0
+      );
+
+      // Celebratory top-to-bottom wave bounce on the 4 wooden signposts (1 -> 1.16 -> 1)
+      SIGN_WAVE_ORDER.forEach((id, idx) => {
+        const entry = revealTargets.get(id);
+        if (!entry) return;
+        const startAt = 0.22 + idx * 0.065;
+        tl.to(
+          entry.node.scale,
+          {
+            x: entry.restScale.x * 1.16,
+            y: entry.restScale.y * 1.16,
+            z: entry.restScale.z * 1.16,
+            duration: 0.18,
+            ease: 'power2.out',
+          },
+          startAt
+        ).to(
+          entry.node.scale,
+          {
+            x: entry.restScale.x,
+            y: entry.restScale.y,
+            z: entry.restScale.z,
+            duration: 0.28,
+            ease: 'back.out(2.0)',
+          },
+          startAt + 0.18
+        );
+      });
+
+      activeRevealTimeline = tl;
+    },
+
+    playCharacterClip(subjectId: LabSubjectId, clipName: string) {
+      if (subjectId === 'paired') return;
+      if (isPetSubject(subjectId)) {
+        petManager.playClip(subjectId, clipName);
+        return;
+      }
+      const nextPreset = characterManager.playClip(subjectId, clipName);
       if (nextPreset) {
         const cfg = getResponsivePreset(nextPreset, camera.aspect);
         animateCameraTo(cfg.pos, cfg.target, 0.8);
       }
     },
 
-    setCharacterExpression(characterId: CharacterId, expressionName: string) {
-      characterManager.setExpression(characterId, expressionName);
+    setCharacterExpression(subjectId: LabSubjectId, expressionName: string) {
+      if (subjectId === 'paired') return;
+      if (isPetSubject(subjectId)) {
+        petManager.setExpression(subjectId, expressionName);
+        return;
+      }
+      characterManager.setExpression(subjectId, expressionName);
     },
 
     recolorCharacterOutfit(
@@ -615,9 +862,40 @@ export function mountCozyRoomScene(
       characterManager.recolorOutfit(characterId, swatch);
     },
 
-    enterCharacterLab(characterId: CharacterId) {
+    playPairedInteraction(pairId: PairedInteractionId) {
       hoverController.setLabActive(true);
-      const preset = characterManager.enterLab(characterId);
+      characterManager.stagePairedLab(pairId);
+      petManager.stagePairedLab(pairId);
+      const preset =
+        pairId === 'throw-ball'
+          ? 'pairedThrow'
+          : pairId === 'chat-cuking' ||
+              pairId === 'feed-cuking' ||
+              pairId === 'play-cuking'
+            ? 'pairedCuking'
+            : 'paired';
+      const cfg = getResponsivePreset(preset, camera.aspect);
+      animateCameraTo(cfg.pos, cfg.target, 0.95);
+    },
+
+    enterCharacterLab(subjectId: LabSubjectId) {
+      hoverController.setLabActive(true);
+      if (subjectId === 'paired') {
+        characterManager.stagePairedLab('pet-head');
+        petManager.stagePairedLab('pet-head');
+        const cfg = getResponsivePreset('paired', camera.aspect);
+        animateCameraTo(cfg.pos, cfg.target, 0.95);
+        return;
+      }
+      if (isPetSubject(subjectId)) {
+        characterManager.pauseForPetLab();
+        const preset = petManager.enterLab(subjectId);
+        const cfg = getResponsivePreset(preset, camera.aspect);
+        animateCameraTo(cfg.pos, cfg.target, 0.95);
+        return;
+      }
+      petManager.resetToResting();
+      const preset = characterManager.enterLab(subjectId);
       const cfg = getResponsivePreset(preset, camera.aspect);
       animateCameraTo(cfg.pos, cfg.target, 0.95);
     },
@@ -625,6 +903,7 @@ export function mountCozyRoomScene(
     exitCharacterLab() {
       hoverController.setLabActive(false);
       characterManager.exitLab();
+      petManager.resetToResting();
       const overview = getResponsivePreset('overview', camera.aspect);
       animateCameraTo(overview.pos, overview.target, 1.0);
     },
@@ -636,12 +915,15 @@ export function mountCozyRoomScene(
     dispose() {
       disposed = true;
       stopCameraTween();
+      activeRevealTimeline?.kill();
+      activeRevealTimeline = null;
       cancelAnimationFrame(frameId);
       resizeObserver.disconnect();
       controls.removeEventListener('start', stopCameraTween);
       hoverController.dispose();
       moodController.dispose();
       characterManager.dispose();
+      petManager.dispose();
       controls.dispose();
       for (const root of loadedGltfRoots) {
         disposeObjectTree(root, ownedMaterials, ownedTextures);
@@ -649,7 +931,7 @@ export function mountCozyRoomScene(
       ownedMaterials.forEach((m) => m.dispose());
       ownedGeometries.forEach((g) => g.dispose());
       ownedTextures.forEach((t) => t.dispose());
-      envTarget.dispose();
+      envTarget?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

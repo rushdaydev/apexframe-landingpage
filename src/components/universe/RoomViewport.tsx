@@ -1,12 +1,9 @@
 import { useEffect, useRef } from 'react';
-import {
-  mountCozyRoomScene,
-  type CozySceneApi,
-  type HoverTooltipState,
-} from '@/lib/cozyScene';
+import type { CozySceneApi, HoverTooltipState } from '@/lib/cozyScene';
 import type { HotspotId, HoverTargetId } from '@/types/universe.types';
 
 type RoomViewportProps = {
+  shouldHydrate3D: boolean;
   hoverTooltip: HoverTooltipState | null;
   onSceneReadyApi: (api: CozySceneApi | null) => void;
   onProgress: (progress01: number, label: string) => void;
@@ -18,6 +15,7 @@ type RoomViewportProps = {
 };
 
 export function RoomViewport({
+  shouldHydrate3D,
   hoverTooltip,
   onSceneReadyApi,
   onProgress,
@@ -47,25 +45,43 @@ export function RoomViewport({
   };
 
   useEffect(() => {
+    if (!shouldHydrate3D) return;
     const container = containerRef.current;
     if (!container) return;
 
-    const api = mountCozyRoomScene(container, {
-      onProgress: (p, label) => callbacksRef.current.onProgress(p, label),
-      onHoverChange: (hover) => callbacksRef.current.onHoverChange(hover),
-      onHoverTargetEnter: (id) => callbacksRef.current.onHoverTargetEnter?.(id),
-      onHotspotClick: (id) => callbacksRef.current.onHotspotClick(id),
-      onReady: () => callbacksRef.current.onReady(),
-      onError: (msg) => callbacksRef.current.onError(msg),
-    });
+    let cancelled = false;
+    let mountedApi: CozySceneApi | null = null;
 
-    onSceneReadyApi(api);
+    void import('@/lib/cozyScene')
+      .then(({ mountCozyRoomScene }) => {
+        if (cancelled) return;
+        const api = mountCozyRoomScene(container, {
+          skipIntroSweep: true,
+          deferDioramaReveal: true,
+          onProgress: (p, label) => callbacksRef.current.onProgress(p, label),
+          onHoverChange: (hover) => callbacksRef.current.onHoverChange(hover),
+          onHoverTargetEnter: (id) =>
+            callbacksRef.current.onHoverTargetEnter?.(id),
+          onHotspotClick: (id) => callbacksRef.current.onHotspotClick(id),
+          onReady: () => callbacksRef.current.onReady(),
+          onError: (msg) => callbacksRef.current.onError(msg),
+        });
+        mountedApi = api;
+        onSceneReadyApi(api);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        callbacksRef.current.onError(
+          err instanceof Error ? err.message : 'Failed to load 3D engine'
+        );
+      });
 
     return () => {
+      cancelled = true;
       onSceneReadyApi(null);
-      api.dispose();
+      mountedApi?.dispose();
     };
-  }, [onSceneReadyApi]);
+  }, [shouldHydrate3D, onSceneReadyApi]);
 
   return (
     <div className="relative h-full w-full cozy-stage-bg overflow-hidden">

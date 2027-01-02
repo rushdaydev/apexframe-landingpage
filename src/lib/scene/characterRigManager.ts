@@ -7,28 +7,32 @@ import {
   applySyncedExpression,
   captureOriginalOutfit,
   computeClipGroundOffsetY,
+  computePairedHumanPose,
+  createRakaAmbientDirector,
   needsLabCenterStaging,
   resolveInactiveCharacterReset,
   restoreOriginalOutfit,
   sanitizeRootMotionClip,
+  V11_RAKA_CUKING_PAIRS,
+  V11_RAKA_MILO_PAIRS,
+  type PetStoryReaction,
+  type RakaAmbientDirector,
+  type RakaAmbientPose,
   type SavedOutfitColors,
 } from '@/lib/characterController';
 import {
-  applyLookPhoneClearance,
-  buildSocketPropInstance,
   createFutonProp,
   createStoolProp,
-  findHandLeftBone,
-  hasExistingHandProp,
-  resolveClearanceCharacterKey,
   resolveClipPropSpec,
-  type PhoneClearanceConfig,
-  type PropBindingsConfig,
+  sampleFetchBallFrame,
+  type ThrowBallTrackConfig,
 } from '@/lib/rigLabProps';
 import type { CameraFocusPreset } from '@/lib/scene/cameraPresets';
+import { adaptClayMaterials } from '@/lib/scene/stageShaders';
 import type {
   CharacterId,
   HotspotId,
+  PairedInteractionId,
   RecolorSwatch,
 } from '@/types/universe.types';
 
@@ -40,8 +44,7 @@ type ManagedCharacter = {
   floorPropsGroup: THREE.Group;
   stoolProp: THREE.Group;
   futonProp: THREE.Group;
-  phoneProp: THREE.Group | null;
-  coffeeProp: THREE.Group | null;
+  fetchBallProp: THREE.Group | null;
   mixer: THREE.AnimationMixer;
   clips: Map<string, THREE.AnimationClip>;
   currentAction: THREE.AnimationAction | null;
@@ -69,13 +72,13 @@ type CharacterRigManagerOptions = {
 export type CharacterMountPayload = {
   rakaGltf: GLTF;
   lilaGltf: GLTF;
-  phoneScene: THREE.Object3D;
-  mugScene: THREE.Object3D;
-  propBindings: PropBindingsConfig;
-  phoneClearance: PhoneClearanceConfig | null;
+  fetchBallScene: THREE.Object3D;
+  throwBallTrack: ThrowBallTrackConfig | null;
   spotLila: THREE.Vector3;
   spotRaka: THREE.Vector3;
   labCenterPos: THREE.Vector3;
+  miloHomePos?: THREE.Vector3;
+  cukingHomePos?: THREE.Vector3;
 };
 
 export type CharacterRigManager = {
@@ -84,45 +87,25 @@ export type CharacterRigManager = {
   setExpression: (characterId: CharacterId, expressionName: string) => void;
   recolorOutfit: (characterId: CharacterId, swatch: RecolorSwatch | null) => void;
   enterLab: (characterId: CharacterId) => CameraFocusPreset;
+  stagePairedLab: (pairId: PairedInteractionId) => void;
+  pauseForPetLab: () => void;
   exitLab: () => void;
+  getPetStoryReaction: () => PetStoryReaction;
   update: (dt: number, elapsedSec: number) => void;
   dispose: () => void;
 };
 
-function adaptCharacterMaterials(
-  root: THREE.Object3D,
-  ownedMaterials: Set<THREE.Material>,
-  characterMats: THREE.MeshStandardMaterial[]
-): void {
-  const clonedMap = new Map<THREE.Material, THREE.Material>();
-
-  root.traverse((node) => {
-    if (!(node instanceof THREE.Mesh)) return;
-    node.castShadow = false;
-    node.receiveShadow = false;
-
-    const adaptOne = (src: THREE.Material): THREE.Material => {
-      if (!(src instanceof THREE.MeshStandardMaterial)) return src;
-      const existing = clonedMap.get(src);
-      if (existing) return existing;
-
-      const mat = src.clone();
-      mat.metalness = 0;
-      mat.envMapIntensity = 0.24;
-      if (!/eye|pupil|glint/i.test(mat.name)) {
-        mat.roughness = Math.max(mat.roughness, 0.84);
-      }
-      mat.needsUpdate = true;
-      clonedMap.set(src, mat);
-      ownedMaterials.add(mat);
-      characterMats.push(mat);
-      return mat;
-    };
-
-    node.material = Array.isArray(node.material)
-      ? node.material.map(adaptOne)
-      : adaptOne(node.material);
-  });
+function dampAngle(
+  current: number,
+  target: number,
+  lambda: number,
+  dt: number
+): number {
+  const delta = Math.atan2(
+    Math.sin(target - current),
+    Math.cos(target - current)
+  );
+  return current + delta * (1 - Math.exp(-lambda * dt));
 }
 
 /**
@@ -146,6 +129,14 @@ export function createCharacterRigManager(
   const characters = new Map<CharacterId, ManagedCharacter>();
   let labCenterPos = new THREE.Vector3(0.35, 0.028, 0.42);
   let labActive = false;
+  let rakaAmbientActive = true;
+  let rakaDirector: RakaAmbientDirector | null = null;
+  let lastAmbientClip = '';
+  let currentPetStoryReaction: PetStoryReaction = 'duet';
+  let throwBallTrack: ThrowBallTrackConfig | null = null;
+  let miloHomeAnchor = new THREE.Vector3(0.62, 0, -0.84);
+  let cukingHomeAnchor = new THREE.Vector3(1.14, 0, -0.88);
+  let pairedLabMode = false;
 
   function setLabPropVisible(
     prop: THREE.Group | null,
@@ -197,14 +188,56 @@ export function createCharacterRigManager(
 
   function syncCharacterProps(char: ManagedCharacter, clipName: string) {
     const spec = resolveClipPropSpec(clipName);
-    setLabPropVisible(char.stoolProp, spec.floorProp === 'stool');
-    setLabPropVisible(char.futonProp, spec.floorProp === 'futon');
-    setLabPropVisible(char.phoneProp, spec.handProp === 'phone', true);
-    setLabPropVisible(char.coffeeProp, spec.handProp === 'coffee', true);
+    const keepLilaOnDeskChair =
+      !labActive && char.id === 'lila' && clipName === 'Sit_Talk';
+    setLabPropVisible(
+      char.stoolProp,
+      !keepLilaOnDeskChair && spec.floorProp === 'stool'
+    );
+    setLabPropVisible(
+      char.futonProp,
+      !keepLilaOnDeskChair && spec.floorProp === 'futon'
+    );
+    if (char.fetchBallProp) {
+      char.fetchBallProp.visible = clipName === 'Throw_Ball';
+    }
+    // AGENTS.md v1.1: toggle self-contained GLB prop visibility explicitly so
+    // embedded Phone_HandL / CoffeeMug_HandL never appear at partial scale during fades.
+    const embeddedPhone = char.model.getObjectByName('Phone_HandL');
+    if (embeddedPhone) {
+      embeddedPhone.visible = clipName === 'Look_Phone';
+    }
+    const embeddedMug = char.model.getObjectByName('CoffeeMug_HandL');
+    if (embeddedMug) {
+      embeddedMug.visible = clipName === 'Sip_Coffee';
+    }
     if (!spec.handMorph) {
       applyPropHandMorph(char.model, null, 0);
     }
-    char.shadowDisc.visible = spec.floorProp === 'none';
+    char.shadowDisc.visible = keepLilaOnDeskChair || spec.floorProp === 'none';
+  }
+
+  function applyAmbientPose(pose: RakaAmbientPose, fadeSec = 0.3) {
+    const raka = characters.get('raka');
+    if (!raka) return;
+    raka.targetPos.set(pose.x, pose.y, pose.z);
+    raka.targetRotY = pose.rotY;
+    if (pose.clip !== lastAmbientClip) {
+      lastAmbientClip = pose.clip;
+      playClipInternal(raka, pose.clip, fadeSec, false);
+      applySyncedExpression(raka.model, pose.expression, pose.expressionWeight);
+      raka.activeExpression = pose.expression;
+    }
+    currentPetStoryReaction = pose.petReaction;
+
+    const lila = characters.get('lila');
+    if (lila && !labActive) {
+      if (lila.currentClipName !== pose.lilaClip) {
+        playClipInternal(lila, pose.lilaClip, 0.32, false);
+      }
+      applySyncedExpression(lila.model, 'Smile_Happy', pose.lilaExpressionWeight);
+      lila.activeExpression = 'Smile_Happy';
+    }
   }
 
   function playClipInternal(
@@ -228,15 +261,29 @@ export function createCharacterRigManager(
     }
 
     if (char.currentAction && char.currentAction !== nextAction) {
-      nextAction.play();
-      char.currentAction.crossFadeTo(nextAction, fadeSec, false);
+      const prevWasProp =
+        char.currentClipName === 'Look_Phone' ||
+        char.currentClipName === 'Sip_Coffee';
+      const nextIsProp =
+        clip.name === 'Look_Phone' || clip.name === 'Sip_Coffee';
+      if (prevWasProp || nextIsProp) {
+        char.currentAction.stop();
+        nextAction.play();
+      } else {
+        nextAction.play();
+        char.currentAction.crossFadeTo(nextAction, fadeSec, false);
+      }
     } else {
       nextAction.play();
     }
 
     char.currentAction = nextAction;
     char.currentClipName = clip.name;
-    char.targetOffsetY = computeClipGroundOffsetY(clip.name);
+    const keepLilaOnDeskChair =
+      !labActive && char.id === 'lila' && clip.name === 'Sit_Talk';
+    char.targetOffsetY = keepLilaOnDeskChair
+      ? -0.075
+      : computeClipGroundOffsetY(clip.name);
     syncCharacterProps(char, clip.name);
 
     if (loopOnce && onFinishedReturnTo) {
@@ -275,8 +322,8 @@ export function createCharacterRigManager(
     if (needsLabCenterStaging(characterId, clipName)) {
       lila.targetPos.copy(labCenterPos);
       lila.targetRotY = Math.PI * 0.22;
-      const sideOffsetX = spec.floorProp === 'futon' ? 0.85 : 0.65;
-      const sideOffsetZ = spec.floorProp === 'futon' ? 0.15 : 0.32;
+      const sideOffsetX = spec.floorProp === 'futon' ? 0.95 : 0.88;
+      const sideOffsetZ = spec.floorProp === 'futon' ? 0.25 : 0.42;
       raka.targetPos.set(
         raka.homePos.x + sideOffsetX,
         raka.homePos.y,
@@ -305,6 +352,13 @@ export function createCharacterRigManager(
   return {
     mountCharacters(payload) {
       labCenterPos = payload.labCenterPos.clone();
+      throwBallTrack = payload.throwBallTrack;
+      if (payload.miloHomePos) {
+        miloHomeAnchor = payload.miloHomePos.clone();
+      }
+      if (payload.cukingHomePos) {
+        cukingHomeAnchor = payload.cukingHomePos.clone();
+      }
 
       const setupOne = (
         id: CharacterId,
@@ -320,7 +374,7 @@ export function createCharacterRigManager(
         holder.userData.hoverId = hotspotId;
 
         const model = gltf.scene;
-        adaptCharacterMaterials(model, ownedMaterials, characterMaterials);
+        adaptClayMaterials(model, ownedMaterials, characterMaterials);
         model.traverse((child) => {
           child.userData.hoverId = hotspotId;
         });
@@ -360,45 +414,20 @@ export function createCharacterRigManager(
         floorPropsGroup.add(stoolProp, futonProp);
         scene.add(floorPropsGroup);
 
-        const handLeftSocket = findHandLeftBone(
-          model,
-          payload.propBindings.boneNames
-        );
-        const socketTarget: THREE.Object3D = handLeftSocket ?? holder;
-
-        const phoneProp = hasExistingHandProp(model, 'phone')
-          ? null
-          : buildSocketPropInstance(
-              payload.phoneScene,
-              'phone',
-              ownedMaterials,
-              characterMaterials,
-              payload.propBindings.transforms.phone
-            );
-        const coffeeProp = hasExistingHandProp(model, 'coffee')
-          ? null
-          : buildSocketPropInstance(
-              payload.mugScene,
-              'coffee',
-              ownedMaterials,
-              characterMaterials,
-              payload.propBindings.transforms.coffee
-            );
-        if (phoneProp) socketTarget.add(phoneProp);
-        if (coffeeProp) socketTarget.add(coffeeProp);
+        const fetchBallProp = new THREE.Group();
+        fetchBallProp.name = `${hotspotId}_FetchBall`;
+        const ballClone = payload.fetchBallScene.clone(true);
+        adaptClayMaterials(ballClone, ownedMaterials, characterMaterials);
+        fetchBallProp.add(ballClone);
+        fetchBallProp.visible = false;
+        holder.add(fetchBallProp);
 
         opts.onRegisterCharacterHover(hotspotId, holder);
 
         const mixer = new THREE.AnimationMixer(model);
-        const clearanceKey = resolveClearanceCharacterKey(id);
         const clips = new Map<string, THREE.AnimationClip>();
         for (const rawClip of gltf.animations) {
-          const rootClean = sanitizeRootMotionClip(rawClip);
-          const finalClip = applyLookPhoneClearance(
-            rootClean,
-            clearanceKey,
-            payload.phoneClearance
-          );
+          const finalClip = sanitizeRootMotionClip(rawClip);
           clips.set(finalClip.name, finalClip);
         }
 
@@ -410,8 +439,7 @@ export function createCharacterRigManager(
           floorPropsGroup,
           stoolProp,
           futonProp,
-          phoneProp,
-          coffeeProp,
+          fetchBallProp,
           mixer,
           clips,
           currentAction: null,
@@ -460,16 +488,28 @@ export function createCharacterRigManager(
       applySyncedExpression(lilaChar.model, 'Smile_Happy', 0.45);
       lilaChar.activeExpression = 'Smile_Happy';
 
+      rakaDirector = createRakaAmbientDirector(
+        rakaChar.homePos,
+        rakaChar.homeRotY,
+        Math.random,
+        payload.miloHomePos,
+        payload.cukingHomePos
+      );
+      rakaAmbientActive = !prefersReducedMotion;
+      lastAmbientClip = '';
       if (prefersReducedMotion) {
         playClipInternal(rakaChar, 'Idle', 0, false);
+        applySyncedExpression(rakaChar.model, 'Smile_Happy', 0.65);
+        rakaChar.activeExpression = 'Smile_Happy';
       } else {
-        playClipInternal(rakaChar, 'Wave', 0, true, 'Idle');
+        applyAmbientPose(rakaDirector.reset(), 0);
       }
-      applySyncedExpression(rakaChar.model, 'Smile_Happy', 0.65);
-      rakaChar.activeExpression = 'Smile_Happy';
     },
 
     playClip(characterId, clipName) {
+      if (characterId === 'raka') {
+        rakaAmbientActive = false;
+      }
       const char = characters.get(characterId);
       if (!char) return null;
       let cameraPreset: CameraFocusPreset | null = null;
@@ -502,6 +542,9 @@ export function createCharacterRigManager(
 
     enterLab(characterId) {
       labActive = true;
+      rakaAmbientActive = false;
+      pairedLabMode = false;
+      currentPetStoryReaction = 'duet';
       const { inactiveId, defaultClip } =
         resolveInactiveCharacterReset(characterId);
       const inactiveChar = characters.get(inactiveId);
@@ -515,6 +558,9 @@ export function createCharacterRigManager(
 
       const char = characters.get(characterId);
       if (char) {
+        if (characterId === 'raka' && char.currentClipName === 'Walk') {
+          playClipInternal(char, 'Idle', 0.26, false);
+        }
         updateStagingForCharacter(characterId, char.currentClipName);
       }
       return char && resolveClipPropSpec(char.currentClipName).usesDeskChair
@@ -522,8 +568,96 @@ export function createCharacterRigManager(
         : 'raka';
     },
 
+    stagePairedLab(pairId) {
+      labActive = true;
+      rakaAmbientActive = false;
+      pairedLabMode = true;
+      currentPetStoryReaction = 'duet';
+
+      const lila = characters.get('lila');
+      if (lila) {
+        lila.targetPos.copy(lila.homePos);
+        lila.targetRotY = lila.homeRotY;
+        if (lila.currentClipName !== 'Sit_Type') {
+          playClipInternal(lila, 'Sit_Type', 0.25, false);
+        }
+      }
+
+      const raka = characters.get('raka');
+      if (!raka) return;
+
+      if (pairId === 'throw-ball') {
+        raka.targetPos.set(-0.08, 0, -0.45);
+        raka.targetRotY = 0.62;
+      } else if (
+        pairId === 'chat-cuking' ||
+        pairId === 'feed-cuking' ||
+        pairId === 'play-cuking'
+      ) {
+        const pose = computePairedHumanPose(
+          cukingHomeAnchor,
+          V11_RAKA_CUKING_PAIRS[pairId]
+        );
+        raka.targetPos.set(pose.x, pose.y, pose.z);
+        raka.targetRotY = pose.humanYaw;
+      } else {
+        const pose = computePairedHumanPose(
+          miloHomeAnchor,
+          V11_RAKA_MILO_PAIRS[pairId]
+        );
+        raka.targetPos.set(pose.x, pose.y, pose.z);
+        raka.targetRotY = pose.humanYaw;
+      }
+
+      raka.holder.position.copy(raka.targetPos);
+      raka.holder.rotation.y = raka.targetRotY;
+      raka.targetOffsetY = 0;
+
+      const clipMap: Record<PairedInteractionId, string> = {
+        'pet-head': 'Pet_Head',
+        'shake-paw': 'Shake_Paw',
+        'feed-pet': 'Feed_Pet',
+        'throw-ball': 'Throw_Ball',
+        'chat-cuking': 'Talk',
+        'feed-cuking': 'Feed_Pet',
+        'play-cuking': 'Wave',
+      };
+      if (raka.currentAction) {
+        raka.currentAction.stop();
+        raka.currentAction = null;
+      }
+      playClipInternal(raka, clipMap[pairId], 0, false);
+      applySyncedExpression(raka.model, 'Smile_Happy', 0.78);
+      raka.activeExpression = 'Smile_Happy';
+    },
+
+    pauseForPetLab() {
+      labActive = true;
+      rakaAmbientActive = false;
+      pairedLabMode = false;
+      currentPetStoryReaction = 'duet';
+      const lila = characters.get('lila');
+      const raka = characters.get('raka');
+      if (lila) {
+        lila.targetPos.copy(lila.homePos);
+        lila.targetRotY = lila.homeRotY;
+        if (lila.currentClipName !== 'Sit_Type') {
+          playClipInternal(lila, 'Sit_Type', 0.3, false);
+        }
+      }
+      if (raka) {
+        raka.targetPos.copy(raka.homePos);
+        raka.targetRotY = raka.homeRotY;
+        raka.targetOffsetY = 0;
+        if (raka.currentClipName !== 'Idle') {
+          playClipInternal(raka, 'Idle', 0.3, false);
+        }
+      }
+    },
+
     exitLab() {
       labActive = false;
+      pairedLabMode = false;
       const lila = characters.get('lila');
       const raka = characters.get('raka');
       if (lila) {
@@ -535,11 +669,33 @@ export function createCharacterRigManager(
         raka.targetPos.copy(raka.homePos);
         raka.targetRotY = raka.homeRotY;
         raka.targetOffsetY = 0;
-        playClipInternal(raka, 'Idle', 0.3, false);
+        lastAmbientClip = '';
+        if (prefersReducedMotion || !rakaDirector) {
+          rakaAmbientActive = false;
+          playClipInternal(raka, 'Idle', 0.3, false);
+        } else {
+          rakaAmbientActive = true;
+          applyAmbientPose(rakaDirector.reset(), 0.32);
+        }
       }
     },
 
+    getPetStoryReaction() {
+      return rakaAmbientActive && !labActive && !prefersReducedMotion
+        ? currentPetStoryReaction
+        : 'duet';
+    },
+
     update(dt, elapsedSec) {
+      if (
+        rakaAmbientActive &&
+        !labActive &&
+        !prefersReducedMotion &&
+        rakaDirector
+      ) {
+        applyAmbientPose(rakaDirector.step(dt), 0.3);
+      }
+
       const lambda = 7.5;
       for (const char of characters.values()) {
         char.mixer.update(dt);
@@ -562,7 +718,7 @@ export function createCharacterRigManager(
           lambda,
           dt
         );
-        char.holder.rotation.y = THREE.MathUtils.damp(
+        char.holder.rotation.y = dampAngle(
           char.holder.rotation.y,
           char.targetRotY,
           lambda,
@@ -576,6 +732,21 @@ export function createCharacterRigManager(
         );
         char.floorPropsGroup.rotation.y = char.holder.rotation.y;
 
+        if (
+          char.fetchBallProp &&
+          char.fetchBallProp.visible &&
+          char.currentAction &&
+          throwBallTrack
+        ) {
+          const sampled = sampleFetchBallFrame(
+            throwBallTrack,
+            char.currentAction.time,
+            pairedLabMode
+          );
+          char.fetchBallProp.position.set(...sampled.position);
+          char.fetchBallProp.rotation.x = sampled.spinX;
+        }
+
         if (char.activeExpression === 'Talk_Open') {
           const pulse = 0.28 + 0.62 * Math.abs(Math.sin(elapsedSec * 7.5));
           applySyncedExpression(char.model, 'Talk_Open', pulse);
@@ -587,8 +758,6 @@ export function createCharacterRigManager(
       for (const char of characters.values()) {
         gsap.killTweensOf(char.stoolProp.scale);
         gsap.killTweensOf(char.futonProp.scale);
-        if (char.phoneProp) gsap.killTweensOf(char.phoneProp.scale);
-        if (char.coffeeProp) gsap.killTweensOf(char.coffeeProp.scale);
         char.mixer.stopAllAction();
       }
     },
