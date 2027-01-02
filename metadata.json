@@ -1,6 +1,6 @@
 {
   "name": "Cozy Universe by Rushday.dev",
-  "description": "Interactive Three.js studio room for Cozy & Friends: 24 rigged 3D characters, 39 animations, and 12 facial expressions built in Blender 5.3 by Rushday.dev.",
+  "description": "Interactive Three.js 3D studio and live Rig Lab for Cozy Universe: 24 rigged characters (Vol. 01 Cozy & Friends), 8 companion pets (Vol. 02 Cozy & Pets), and synced paired interactions built in Blender 5.3 by Rushday.dev.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }
