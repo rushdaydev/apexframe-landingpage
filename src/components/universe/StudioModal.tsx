@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { STUDIO_FAQS, STUDIO_LINKS } from '@/data/cozyCatalog';
 
 type StudioModalProps = {
@@ -48,53 +49,58 @@ export function StudioModal({ open, onOpenChange }: StudioModalProps) {
           </DialogHeader>
         </div>
 
-        {/* Custom Cozy Scrollbar Body */}
-        <div className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-5 py-5 space-y-5 sm:px-7">
-          <div
-            data-clay-item
-            className="flex items-start gap-3.5 rounded-2xl border border-primary/25 bg-accent/45 p-4"
-          >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-              <ShieldCheck className="size-5" aria-hidden="true" />
-            </span>
-            <div className="space-y-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-              <div className="font-display text-sm font-bold text-foreground">
-                No Generative 3D or Image AI
+        {/* Radix ScrollArea Body */}
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportClassName="px-5 py-5 sm:px-7"
+        >
+          <div className="space-y-5">
+            <div
+              data-clay-item
+              className="flex items-start gap-3.5 rounded-2xl border border-primary/25 bg-accent/45 p-4"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <ShieldCheck className="size-5" aria-hidden="true" />
+              </span>
+              <div className="space-y-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                <div className="font-display text-sm font-bold text-foreground">
+                  No Generative 3D or Image AI
+                </div>
+                <p>
+                  We model, rig, and animate every character locally in Blender 5.3 with Python (
+                  <span className="font-mono font-semibold text-foreground">
+                    bpy
+                  </span>
+                  ), then test every .glb export in Three.js before release.
+                </p>
               </div>
-              <p>
-                We model, rig, and animate every character locally in Blender 5.3 with Python (
-                <span className="font-mono font-semibold text-foreground">
-                  bpy
-                </span>
-                ), then test every .glb export in Three.js before release.
-              </p>
             </div>
-          </div>
 
-          <div data-clay-item className="space-y-2.5">
-            <h3 className="font-display text-base font-bold text-foreground">
-              Licensing &amp; Technical FAQ
-            </h3>
-            <div className="rounded-2xl border border-border bg-muted/25 px-4">
-              <Accordion type="single" collapsible className="w-full">
-                {STUDIO_FAQS.map((faq) => (
-                  <AccordionItem
-                    key={faq.id}
-                    value={faq.id}
-                    className="last:border-b-0"
-                  >
-                    <AccordionTrigger className="cursor-pointer py-3.5 text-left text-sm font-bold text-foreground hover:no-underline">
-                      {faq.question}
-                    </AccordionTrigger>
-                    <AccordionContent className="pb-3.5 text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                      {faq.answer}
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
+            <div data-clay-item className="space-y-2.5">
+              <h3 className="font-display text-base font-bold text-foreground">
+                Licensing &amp; Technical FAQ
+              </h3>
+              <div className="rounded-2xl border border-border bg-muted/25 px-4">
+                <Accordion type="single" collapsible className="w-full">
+                  {STUDIO_FAQS.map((faq) => (
+                    <AccordionItem
+                      key={faq.id}
+                      value={faq.id}
+                      className="last:border-b-0"
+                    >
+                      <AccordionTrigger className="cursor-pointer py-3.5 text-left text-sm font-bold text-foreground hover:no-underline">
+                        {faq.question}
+                      </AccordionTrigger>
+                      <AccordionContent className="pb-3.5 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                        {faq.answer}
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              </div>
             </div>
           </div>
-        </div>
+        </ScrollArea>
 
         {/* Pinned Studio Links Footer */}
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border/80 bg-muted/30 px-5 py-3.5 sm:px-7">

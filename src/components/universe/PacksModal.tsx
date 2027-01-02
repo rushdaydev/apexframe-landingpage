@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   COZY_EDITIONS,
   COZY_PETS_EDITIONS,
@@ -210,28 +211,33 @@ export function PacksModal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="cozy-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
-          <VolumeSection
-            volume={vol1}
-            editions={COZY_EDITIONS}
-            highlighted={highlightVolume === 'vol1'}
-            gumroadUrl={vol1.gumroadUrl ?? STUDIO_LINKS.gumroadUrl}
-            itchUrl={vol1.itchUrl ?? STUDIO_LINKS.itchUrl}
-            formatTag="GLB · FBX · .blend 5.3+"
-            previewAlt="Cozy Universe Blender Cycles diorama preview featuring Lila and Raka"
-          />
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportClassName="px-5 py-5 sm:px-7"
+        >
+          <div className="space-y-5">
+            <VolumeSection
+              volume={vol1}
+              editions={COZY_EDITIONS}
+              highlighted={highlightVolume === 'vol1'}
+              gumroadUrl={vol1.gumroadUrl ?? STUDIO_LINKS.gumroadUrl}
+              itchUrl={vol1.itchUrl ?? STUDIO_LINKS.itchUrl}
+              formatTag="GLB · FBX · .blend 5.3+"
+              previewAlt="Cozy Universe Blender Cycles diorama preview featuring Lila and Raka"
+            />
 
-          <VolumeSection
-            sectionRef={vol2Ref}
-            volume={vol2}
-            editions={COZY_PETS_EDITIONS}
-            highlighted={highlightVolume === 'vol2'}
-            gumroadUrl={vol2.gumroadUrl ?? STUDIO_LINKS.petsGumroadUrl}
-            itchUrl={vol2.itchUrl ?? STUDIO_LINKS.petsItchUrl}
-            formatTag="GLB · FBX · .blend · AI JSON"
-            previewAlt="Cozy and Pets v1.0 hero lineup featuring 4 rigged dogs and 4 rigged cats"
-          />
-        </div>
+            <VolumeSection
+              sectionRef={vol2Ref}
+              volume={vol2}
+              editions={COZY_PETS_EDITIONS}
+              highlighted={highlightVolume === 'vol2'}
+              gumroadUrl={vol2.gumroadUrl ?? STUDIO_LINKS.petsGumroadUrl}
+              itchUrl={vol2.itchUrl ?? STUDIO_LINKS.petsItchUrl}
+              formatTag="GLB · FBX · .blend · AI JSON"
+              previewAlt="Cozy and Pets v1.0 hero lineup featuring 4 rigged dogs and 4 rigged cats"
+            />
+          </div>
+        </ScrollArea>
 
         {/* Pinned Footer */}
         <div className="flex shrink-0 flex-col gap-2 border-t border-border/80 bg-muted/30 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-7">

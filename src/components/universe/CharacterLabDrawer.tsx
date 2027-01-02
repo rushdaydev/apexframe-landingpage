@@ -11,6 +11,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   EVERYDAY_ANIMATIONS,
   FACIAL_EXPRESSIONS,
@@ -187,7 +188,11 @@ export function CharacterLabDrawer({
       </div>
 
       {/* Scrollable Controls Body */}
-      <div className="cozy-scrollbar min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3 sm:space-y-4 sm:px-5 sm:py-4">
+      <ScrollArea
+        className="min-h-0 flex-1"
+        viewportClassName="px-3.5 py-3 sm:px-5 sm:py-4"
+      >
+        <div className="space-y-3.5 sm:space-y-4">
         {/* Animation Clip Picker */}
         <div data-clay-item className="space-y-2">
           <div className="flex items-center justify-between">
@@ -344,7 +349,8 @@ export function CharacterLabDrawer({
             </div>
           </div>
         )}
-      </div>
+        </div>
+      </ScrollArea>
 
       {/* Pinned Conversion CTA Footer */}
       <div className="shrink-0 space-y-1.5 border-t border-border/80 bg-muted/30 px-3.5 py-2.5 sm:space-y-2 sm:px-5 sm:py-3.5">

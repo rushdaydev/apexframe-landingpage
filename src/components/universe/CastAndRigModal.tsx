@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   CHARACTER_ROSTER,
@@ -306,9 +307,10 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
             </TabsList>
           </div>
 
-          <div
-            ref={bodyRef}
-            className="cozy-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-7 sm:py-5"
+          <ScrollArea
+            viewportRef={bodyRef}
+            className="min-h-0 flex-1"
+            viewportClassName="px-4 py-4 sm:px-7 sm:py-5"
           >
             {/* Overview & Quick-Start Tab */}
             <TabsContent value="overview" className="mt-0 space-y-5">
@@ -753,7 +755,7 @@ export function CastAndRigModal({ open, onOpenChange }: CastAndRigModalProps) {
                 </>
               )}
             </TabsContent>
-          </div>
+          </ScrollArea>
         </Tabs>
 
         {/* Pinned Footer Bar */}

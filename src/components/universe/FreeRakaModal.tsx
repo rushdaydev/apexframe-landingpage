@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { STUDIO_LINKS } from '@/data/cozyCatalog';
 import type { LabSubjectId } from '@/types/universe.types';
 
@@ -159,41 +160,46 @@ export function FreeRakaModal({
           </DialogHeader>
         </div>
 
-        {/* Custom Cozy Scrollbar Body */}
-        <div className="cozy-scrollbar min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4 sm:space-y-4 sm:px-6 sm:py-5">
-          <div
-            data-clay-item
-            className="grid grid-cols-2 gap-2 sm:grid-cols-4"
-          >
-            {sample.specs.map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl border border-border bg-muted/35 px-3 py-2 text-center"
-              >
-                <div className="text-[11px] font-bold text-muted-foreground">
-                  {item.label}
+        {/* Radix ScrollArea Body */}
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportClassName="px-4 py-4 sm:px-6 sm:py-5"
+        >
+          <div className="space-y-3.5 sm:space-y-4">
+            <div
+              data-clay-item
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {sample.specs.map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-xl border border-border bg-muted/35 px-3 py-2 text-center"
+                >
+                  <div className="text-[11px] font-bold text-muted-foreground">
+                    {item.label}
+                  </div>
+                  <div className="mt-0.5 font-display text-sm font-bold text-foreground">
+                    {item.value}
+                  </div>
                 </div>
-                <div className="mt-0.5 font-display text-sm font-bold text-foreground">
-                  {item.value}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
 
-          <ul
-            data-clay-item
-            className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4 text-xs font-semibold text-foreground sm:text-sm"
-          >
-            {sample.includes.map((item) => (
-              <li key={item} className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                  <Check className="size-3" aria-hidden="true" />
-                </span>
-                <span className="leading-snug">{item}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+            <ul
+              data-clay-item
+              className="space-y-2.5 rounded-2xl border border-border bg-muted/30 p-4 text-xs font-semibold text-foreground sm:text-sm"
+            >
+              {sample.includes.map((item) => (
+                <li key={item} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                    <Check className="size-3" aria-hidden="true" />
+                  </span>
+                  <span className="leading-snug">{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </ScrollArea>
 
         {/* Pinned Download Footer */}
         <div className="shrink-0 space-y-2 border-t border-border/80 bg-muted/30 px-4 py-3 sm:space-y-2.5 sm:px-6 sm:py-4">
