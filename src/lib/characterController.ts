@@ -188,7 +188,9 @@ export const DEFAULT_CHARACTER_CLIPS: Record<CharacterId, string> = {
   lila: 'Sit_Type',
 };
 
-export type RakaWaypointId = 'center' | 'left' | 'right';
+export type RakaWaypointId = 'center' | 'nearPets' | 'nearLila' | 'left';
+
+export type PetStoryReaction = 'duet' | 'greet-look' | 'greet-cheer';
 
 export type RakaAmbientBeat = {
   durationSec: number;
@@ -197,6 +199,10 @@ export type RakaAmbientBeat = {
   expressionWeight: number;
   from: RakaWaypointId;
   to: RakaWaypointId;
+  facing?: 'camera' | 'pets' | 'lila';
+  lilaClip: 'Sit_Type' | 'Sit_Talk';
+  lilaExpressionWeight: number;
+  petReaction: PetStoryReaction;
 };
 
 export type RakaAmbientPose = {
@@ -208,33 +214,40 @@ export type RakaAmbientPose = {
   y: number;
   z: number;
   rotY: number;
+  lilaClip: 'Sit_Type' | 'Sit_Talk';
+  lilaExpressionWeight: number;
+  petReaction: PetStoryReaction;
 };
 
 /**
  * Offsets relative to Raka's home spot on the open front rug so he strolls
- * comfortably left and right without clipping into Lila's chair, the fishbowl
- * stool, or Milo & Cuking in the pet corner.
+ * comfortably to visit Milo & Cuking, chat with Lila at her desk, and sip
+ * coffee on the left rug without clipping into any furniture or pets.
  */
 const RAKA_WAYPOINT_OFFSETS: Record<RakaWaypointId, [number, number]> = {
   center: [0, 0],
-  left: [-0.88, 0.06],
-  right: [0.18, -0.12],
+  nearPets: [-0.02, -0.72],
+  nearLila: [-0.68, -0.68],
+  left: [-0.86, 0.04],
 };
 
 /**
- * Cozy ambient life routine for Raka when resting in the studio room outside
- * of Live Rig Lab: greets visitors, strolls left to sip coffee, strolls right
- * to look around & check his phone, then strolls back to center.
+ * Shared 10-beat studio story routine when resting outside Live Rig Lab:
+ * Raka welcomes visitors, walks over to greet Milo & Cuking (who look up and
+ * bark/meow back), walks to Lila's desk for a quick chat (Lila switches to
+ * Sit_Talk), strolls to the left rug for coffee, and returns to center.
  */
 export const RAKA_AMBIENT_BEATS: readonly RakaAmbientBeat[] = [
-  { durationSec: 2.8, clip: 'Wave', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'center', to: 'center' },
-  { durationSec: 2.2, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'center', to: 'left' },
-  { durationSec: 4.2, clip: 'Sip_Coffee', expression: 'Smile_Happy', expressionWeight: 0.5, from: 'left', to: 'left' },
-  { durationSec: 2.6, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'left', to: 'right' },
-  { durationSec: 3.2, clip: 'LookAround', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'right', to: 'right' },
-  { durationSec: 4.2, clip: 'Look_Phone', expression: 'Smirk', expressionWeight: 0.45, from: 'right', to: 'right' },
-  { durationSec: 1.6, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'right', to: 'center' },
-  { durationSec: 2.6, clip: 'Idle', expression: 'Smile_Happy', expressionWeight: 0.55, from: 'center', to: 'center' },
+  { durationSec: 2.6, clip: 'Wave', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'center', to: 'center', facing: 'camera', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+  { durationSec: 2.2, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'center', to: 'nearPets', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+  { durationSec: 3.4, clip: 'Talk', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'nearPets', to: 'nearPets', facing: 'pets', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'greet-look' },
+  { durationSec: 2.4, clip: 'Nod', expression: 'Laugh_Big', expressionWeight: 0.65, from: 'nearPets', to: 'nearPets', facing: 'pets', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'greet-cheer' },
+  { durationSec: 2.4, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'nearPets', to: 'nearLila', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+  { durationSec: 3.8, clip: 'Talk', expression: 'Smile_Happy', expressionWeight: 0.7, from: 'nearLila', to: 'nearLila', facing: 'lila', lilaClip: 'Sit_Talk', lilaExpressionWeight: 0.75, petReaction: 'duet' },
+  { durationSec: 2.2, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'nearLila', to: 'left', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+  { durationSec: 3.8, clip: 'Sip_Coffee', expression: 'Smile_Happy', expressionWeight: 0.5, from: 'left', to: 'left', facing: 'camera', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+  { durationSec: 2.4, clip: 'Walk', expression: 'Smile_Happy', expressionWeight: 0.45, from: 'left', to: 'center', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
+  { durationSec: 3.6, clip: 'Look_Phone', expression: 'Smirk', expressionWeight: 0.45, from: 'center', to: 'center', facing: 'camera', lilaClip: 'Sit_Type', lilaExpressionWeight: 0.45, petReaction: 'duet' },
 ];
 
 export function resolveRakaAmbientBeatIndex(elapsedSec: number): number {
@@ -251,6 +264,15 @@ export function resolveRakaAmbientBeatIndex(elapsedSec: number): number {
     t -= RAKA_AMBIENT_BEATS[i].durationSec;
   }
   return 0;
+}
+
+function resolveStationaryFacing(
+  facing: RakaAmbientBeat['facing'],
+  homeRotY: number
+): number {
+  if (facing === 'pets') return Math.PI;
+  if (facing === 'lila') return -1.96;
+  return homeRotY;
 }
 
 export function sampleRakaAmbientPose(
@@ -293,7 +315,12 @@ export function sampleRakaAmbientPose(
     x: homePos.x + fx + dx * progress,
     y: homePos.y,
     z: homePos.z + fz + dz * progress,
-    rotY: isMoving ? Math.atan2(dx, dz) : homeRotY,
+    rotY: isMoving
+      ? Math.atan2(dx, dz)
+      : resolveStationaryFacing(beat.facing, homeRotY),
+    lilaClip: beat.lilaClip,
+    lilaExpressionWeight: beat.lilaExpressionWeight,
+    petReaction: beat.petReaction,
   };
 }
 

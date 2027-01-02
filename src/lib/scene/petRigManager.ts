@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { PetStoryReaction } from '@/lib/characterController';
 import {
   applyPetExpressionPreset,
   DEFAULT_PET_CLIPS,
@@ -25,6 +26,7 @@ type ManagedPet = {
   currentClipName: string;
   activeExpression: string;
   duetRotY: number;
+  greetRotY: number;
   labRotY: number;
   targetRotY: number;
 };
@@ -55,7 +57,7 @@ export type PetRigManager = {
   setExpression: (petId: PetId, presetId: string) => void;
   enterLab: (petId: PetId) => CameraFocusPreset;
   resetToResting: () => void;
-  update: (dt: number) => void;
+  update: (dt: number, storyReaction?: PetStoryReaction) => void;
   dispose: () => void;
 };
 
@@ -132,6 +134,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   let duetActive = true;
   let duetElapsedSec = 0;
   let activeDuetBeat = -1;
+  let activeStoryReaction: PetStoryReaction = 'duet';
 
   function setBowlVisible(
     bowl: THREE.Group,
@@ -249,6 +252,32 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     activeDuetBeat = beatIdx;
   }
 
+  function applyStoryGreeting(
+    reaction: 'greet-look' | 'greet-cheer',
+    fadeSec = 0.28
+  ) {
+    const milo = pets.get('milo');
+    const cuking = pets.get('cuking');
+    if (milo) {
+      milo.activeExpression = reaction === 'greet-look' ? 'Curious' : 'Happy';
+      milo.targetRotY = milo.greetRotY;
+      playClipInternal(
+        milo,
+        reaction === 'greet-look' ? 'Look_Up' : 'Bark',
+        fadeSec
+      );
+    }
+    if (cuking) {
+      cuking.activeExpression = reaction === 'greet-look' ? 'Curious' : 'Happy';
+      cuking.targetRotY = cuking.greetRotY;
+      playClipInternal(
+        cuking,
+        reaction === 'greet-look' ? 'Look_Up' : 'Meow',
+        fadeSec
+      );
+    }
+  }
+
   return {
     mountPets(payload) {
       interactionsConfig = payload.interactions;
@@ -259,6 +288,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         gltf: GLTF,
         homePos: THREE.Vector3,
         duetRotY: number,
+        greetRotY: number,
         labRotY: number,
         hotspotId: HotspotId,
         shadowRadius: number
@@ -325,6 +355,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
           currentClipName: DEFAULT_PET_CLIPS[id],
           activeExpression: 'Happy',
           duetRotY,
+          greetRotY,
           labRotY,
           targetRotY: duetRotY,
         };
@@ -343,13 +374,14 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       );
 
       // Face toward each other in a 3/4 view during the playful duet,
-      // and turn forward toward the camera when inspected in Live Rig Lab.
+      // turn toward Raka when he visits, and face camera in Live Rig Lab.
       const milo = setupOne(
         'milo',
         'dog',
         payload.miloGltf,
         miloHome,
         Math.PI * 0.34,
+        0.22,
         Math.PI * 0.16,
         'Pet_Milo',
         0.31
@@ -360,6 +392,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
         payload.cukingGltf,
         cukingHome,
         -Math.PI * 0.32,
+        -0.44,
         -Math.PI * 0.16,
         'Pet_Cuking',
         0.24
@@ -419,6 +452,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     resetToResting() {
       duetActive = true;
       duetElapsedSec = 0;
+      activeStoryReaction = 'duet';
       if (prefersReducedMotion) {
         const milo = pets.get('milo');
         const cuking = pets.get('cuking');
@@ -435,12 +469,23 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       applyDuetBeat(0, 0.32);
     },
 
-    update(dt) {
+    update(dt, storyReaction = 'duet') {
       if (duetActive && !prefersReducedMotion && pets.size > 0) {
-        duetElapsedSec += dt;
-        const nextBeat = resolvePetDuetBeatIndex(duetElapsedSec);
-        if (nextBeat !== activeDuetBeat) {
-          applyDuetBeat(nextBeat, 0.28);
+        if (storyReaction !== 'duet') {
+          if (storyReaction !== activeStoryReaction) {
+            activeStoryReaction = storyReaction;
+            activeDuetBeat = -1;
+            applyStoryGreeting(storyReaction, 0.28);
+          }
+        } else {
+          if (activeStoryReaction !== 'duet') {
+            activeStoryReaction = 'duet';
+          }
+          duetElapsedSec += dt;
+          const nextBeat = resolvePetDuetBeatIndex(duetElapsedSec);
+          if (nextBeat !== activeDuetBeat) {
+            applyDuetBeat(nextBeat, 0.28);
+          }
         }
       }
 

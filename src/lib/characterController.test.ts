@@ -118,33 +118,40 @@ test('resolveInactiveCharacterReset returns Lila to Sit_Type when switching to R
   });
 });
 
-test('sampleRakaAmbientPose strolls Raka left and right and turns toward movement', () => {
-  assert.equal(RAKA_AMBIENT_BEATS.length, 8);
+test('sampleRakaAmbientPose coordinates Raka visits to Milo/Cuking, Lila, and left rug', () => {
+  assert.equal(RAKA_AMBIENT_BEATS.length, 10);
   const home = { x: 0.79, y: 0.032, z: 0.57 };
   const homeRotY = Math.PI * 0.2;
 
   const start = sampleRakaAmbientPose(0, home, homeRotY);
   assert.equal(start.clip, 'Wave');
-  assert.equal(start.x, home.x);
-  assert.equal(start.rotY, homeRotY);
+  assert.equal(start.lilaClip, 'Sit_Type');
+  assert.equal(start.petReaction, 'duet');
 
-  // Midpoint of center -> left walk (2.8s + 1.1s = 3.9s)
-  const walkingLeft = sampleRakaAmbientPose(3.9, home, homeRotY);
-  assert.equal(walkingLeft.clip, 'Walk');
-  assert.ok(walkingLeft.x < home.x - 0.3);
-  assert.ok(walkingLeft.rotY < 0);
+  // Greeting Milo & Cuking (2.6 + 2.2 + 1.0 = 5.8s)
+  const greetPets = sampleRakaAmbientPose(5.8, home, homeRotY);
+  assert.equal(greetPets.clip, 'Talk');
+  assert.equal(greetPets.petReaction, 'greet-look');
+  assert.equal(greetPets.rotY, Math.PI);
 
-  // Stationary Sip_Coffee on the left (6.0s)
-  const sippingLeft = sampleRakaAmbientPose(6.0, home, homeRotY);
-  assert.equal(sippingLeft.clip, 'Sip_Coffee');
-  assert.ok(Math.abs(sippingLeft.x - (home.x - 0.88)) < 1e-6);
-  assert.equal(sippingLeft.rotY, homeRotY);
+  // Cheering with Milo & Cuking (2.6 + 2.2 + 3.4 + 0.5 = 8.7s)
+  const cheerPets = sampleRakaAmbientPose(8.7, home, homeRotY);
+  assert.equal(cheerPets.clip, 'Nod');
+  assert.equal(cheerPets.petReaction, 'greet-cheer');
 
-  // Walking right (2.8 + 2.2 + 4.2 + 1.3 = 10.5s)
-  const walkingRight = sampleRakaAmbientPose(10.5, home, homeRotY);
-  assert.equal(walkingRight.clip, 'Walk');
-  assert.ok(walkingRight.rotY > 0);
+  // Chatting with Lila (2.6 + 2.2 + 3.4 + 2.4 + 2.4 + 1.0 = 14.0s)
+  const chatLila = sampleRakaAmbientPose(14.0, home, homeRotY);
+  assert.equal(chatLila.clip, 'Talk');
+  assert.equal(chatLila.lilaClip, 'Sit_Talk');
+  assert.equal(chatLila.petReaction, 'duet');
+  assert.ok(chatLila.rotY < -1.5);
 
-  // Loops cleanly after full cycle (23.4s)
-  assert.equal(resolveRakaAmbientBeatIndex(23.5), 0);
+  // Sipping coffee on the left rug (20.0s)
+  const sipLeft = sampleRakaAmbientPose(20.0, home, homeRotY);
+  assert.equal(sipLeft.clip, 'Sip_Coffee');
+  assert.equal(sipLeft.lilaClip, 'Sit_Type');
+  assert.equal(sipLeft.rotY, homeRotY);
+
+  // Loops cleanly after full cycle (28.8s)
+  assert.equal(resolveRakaAmbientBeatIndex(29.0), 0);
 });

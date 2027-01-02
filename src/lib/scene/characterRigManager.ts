@@ -13,6 +13,7 @@ import {
   restoreOriginalOutfit,
   sampleRakaAmbientPose,
   sanitizeRootMotionClip,
+  type PetStoryReaction,
   type SavedOutfitColors,
 } from '@/lib/characterController';
 import {
@@ -87,6 +88,7 @@ export type CharacterRigManager = {
   recolorOutfit: (characterId: CharacterId, swatch: RecolorSwatch | null) => void;
   enterLab: (characterId: CharacterId) => CameraFocusPreset;
   exitLab: () => void;
+  getPetStoryReaction: () => PetStoryReaction;
   update: (dt: number, elapsedSec: number) => void;
   dispose: () => void;
 };
@@ -164,6 +166,7 @@ export function createCharacterRigManager(
   let rakaAmbientActive = true;
   let rakaAmbientElapsedSec = 0;
   let activeRakaAmbientBeat = -1;
+  let currentPetStoryReaction: PetStoryReaction = 'duet';
 
   function setLabPropVisible(
     prop: THREE.Group | null,
@@ -233,6 +236,16 @@ export function createCharacterRigManager(
     applySyncedExpression(raka.model, beat.expression, beat.expressionWeight);
     raka.activeExpression = beat.expression;
     activeRakaAmbientBeat = beatIdx;
+    currentPetStoryReaction = beat.petReaction;
+
+    const lila = characters.get('lila');
+    if (lila && !labActive) {
+      if (lila.currentClipName !== beat.lilaClip) {
+        playClipInternal(lila, beat.lilaClip, 0.32, false);
+      }
+      applySyncedExpression(lila.model, 'Smile_Happy', beat.lilaExpressionWeight);
+      lila.activeExpression = 'Smile_Happy';
+    }
   }
 
   function playClipInternal(
@@ -537,6 +550,7 @@ export function createCharacterRigManager(
     enterLab(characterId) {
       labActive = true;
       rakaAmbientActive = false;
+      currentPetStoryReaction = 'duet';
       const { inactiveId, defaultClip } =
         resolveInactiveCharacterReset(characterId);
       const inactiveChar = characters.get(inactiveId);
@@ -582,6 +596,12 @@ export function createCharacterRigManager(
           applyRakaAmbientBeat(0, 0.32);
         }
       }
+    },
+
+    getPetStoryReaction() {
+      return rakaAmbientActive && !labActive && !prefersReducedMotion
+        ? currentPetStoryReaction
+        : 'duet';
     },
 
     update(dt, elapsedSec) {

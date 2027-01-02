@@ -320,7 +320,7 @@ export function mountCozyRoomScene(
     elapsedSec += dt;
 
     characterManager.update(dt, elapsedSec);
-    petManager.update(dt);
+    petManager.update(dt, characterManager.getPetStoryReaction());
     stepSpinningPcFans(pcSpinningFans, dt, prefersReducedMotion);
     ambientEffects.update(dt, elapsedSec, moodController.nightMix.value);
 
