@@ -159,8 +159,9 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
   ) {
     gsap.killTweensOf(bowl.scale);
     if (visible) {
+      const alreadyVisible = bowl.visible;
       bowl.visible = true;
-      if (instant || prefersReducedMotion || isSoftwareGl) {
+      if (alreadyVisible || instant || prefersReducedMotion || isSoftwareGl) {
         bowl.scale.set(targetScale[0], targetScale[1], targetScale[2]);
         return;
       }
@@ -223,7 +224,12 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
     setBowlVisible(pet.waterBowl, false);
   }
 
-  function playClipInternal(pet: ManagedPet, clipName: string, fadeSec = 0.24) {
+  function playClipInternal(
+    pet: ManagedPet,
+    clipName: string,
+    fadeSec = 0.24,
+    skipBowlSync = false
+  ) {
     const clip = pet.clips.get(clipName) ?? pet.clips.get('Idle');
     if (!clip) return;
 
@@ -247,7 +253,9 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
       pet.species,
       clip.name
     );
-    syncPetBowls(pet, clip.name);
+    if (!skipBowlSync) {
+      syncPetBowls(pet, clip.name);
+    }
   }
 
   function applyDuetBeat(beatIdx: number, fadeSec = 0.3) {
@@ -766,12 +774,11 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
           if (feedTimerSec < 48 / 24) {
             if (feedEatTriggered) {
               feedEatTriggered = false;
-              playClipInternal(eater, 'Idle', 0.2);
-              setBowlVisible(eater.foodBowl, true, undefined, true);
+              playClipInternal(eater, 'Idle', 0.2, true);
             }
           } else if (!feedEatTriggered) {
             feedEatTriggered = true;
-            playClipInternal(eater, 'Eat', 8 / 24);
+            playClipInternal(eater, 'Eat', 8 / 24, true);
           }
         }
       } else if (duetActive && !prefersReducedMotion && pets.size > 0) {
@@ -797,7 +804,7 @@ export function createPetRigManager(opts: PetRigManagerOptions): PetRigManager {
             if (!feedEatTriggered && feedTimerSec >= 48 / 24) {
               feedEatTriggered = true;
               if (eater) {
-                playClipInternal(eater, 'Eat', 8 / 24);
+                playClipInternal(eater, 'Eat', 8 / 24, true);
               }
             }
           }
