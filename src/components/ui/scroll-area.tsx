@@ -16,13 +16,13 @@ const ScrollArea = React.forwardRef<
   <ScrollAreaPrimitive.Root
     ref={ref}
     type="auto"
-    className={cn('relative overflow-hidden', className)}
+    className={cn('relative flex flex-col overflow-hidden', className)}
     {...props}
   >
     <ScrollAreaPrimitive.Viewport
       ref={viewportRef}
       className={cn(
-        'h-full w-full rounded-[inherit] [&>div]:!block',
+        'min-h-0 w-full flex-1 rounded-[inherit] [&>div]:!block',
         viewportClassName
       )}
     >
