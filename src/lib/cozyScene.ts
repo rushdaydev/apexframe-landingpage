@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SHOWCASE_CHARACTERS, SHOWCASE_PETS } from '@/data/cozyCatalog';
 import {
@@ -94,19 +95,22 @@ const STAGE_ASSETS = {
   backdropNight: '/models/stage/stage-backdrop-night.webp',
 } as const;
 
-function detectSoftwareWebGL(): boolean {
+function isSoftwareRendererContext(
+  gl: WebGLRenderingContext | WebGL2RenderingContext | null
+): boolean {
   try {
-    const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl) return true;
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
     return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
   } catch {
     return true;
   }
 }
+
+const yieldToMain = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0));
 
 function loadGltf(loader: GLTFLoader, url: string): Promise<GLTF> {
   return new Promise((resolve, reject) => {
@@ -142,7 +146,6 @@ export function mountCozyRoomScene(
   container: HTMLElement,
   callbacks: CozySceneCallbacks = {}
 ): CozySceneApi {
-  const isSoftwareGl = detectSoftwareWebGL();
   const prefersReducedMotion =
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -161,9 +164,10 @@ export function mountCozyRoomScene(
   );
 
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl,
+    antialias: true,
     powerPreference: 'high-performance',
   });
+  const isSoftwareGl = isSoftwareRendererContext(renderer.getContext());
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -182,12 +186,7 @@ export function mountCozyRoomScene(
   );
   container.appendChild(renderer.domElement);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = new RoomEnvironment();
-  const envTarget = pmrem.fromScene(roomEnv, 0.04);
-  scene.environment = envTarget.texture;
-  roomEnv.dispose();
-  pmrem.dispose();
+  let envTarget: THREE.WebGLRenderTarget | null = null;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(...initialOverview.target);
@@ -333,10 +332,53 @@ export function mountCozyRoomScene(
   }
 
   const gltfLoader = new GLTFLoader();
+  gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   const texLoader = new THREE.TextureLoader();
   const stageAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
-  const totalSteps = 16;
+  const roomNightMaterials: THREE.ShaderMaterial[] = [];
+  const propsNightMaterials: THREE.ShaderMaterial[] = [];
+  const backdropNightMaterials: THREE.ShaderMaterial[] = [];
+  let nightTexturesLoaded = false;
+  let nightTexturesPromise: Promise<void> | null = null;
+  let desiredMood: ThemeMood = 'day';
+
+  const ensureNightTexturesLoaded = (): Promise<void> => {
+    if (nightTexturesLoaded) return Promise.resolve();
+    if (nightTexturesPromise) return nightTexturesPromise;
+    nightTexturesPromise = Promise.all([
+      loadTexture(texLoader, STAGE_ASSETS.roomNight, stageAnisotropy),
+      loadTexture(texLoader, STAGE_ASSETS.propsNight, stageAnisotropy),
+      loadTexture(texLoader, STAGE_ASSETS.backdropNight, stageAnisotropy),
+    ])
+      .then(([roomNightTex, propsNightTex, backdropNightTex]) => {
+        if (disposed) {
+          roomNightTex.dispose();
+          propsNightTex.dispose();
+          backdropNightTex.dispose();
+          return;
+        }
+        ownedTextures.add(roomNightTex);
+        ownedTextures.add(propsNightTex);
+        ownedTextures.add(backdropNightTex);
+        for (const mat of roomNightMaterials) {
+          mat.uniforms.uNightMap.value = roomNightTex;
+        }
+        for (const mat of propsNightMaterials) {
+          mat.uniforms.uNightMap.value = propsNightTex;
+        }
+        for (const mat of backdropNightMaterials) {
+          mat.uniforms.uNightMap.value = backdropNightTex;
+        }
+        nightTexturesLoaded = true;
+      })
+      .catch(() => {
+        nightTexturesPromise = null;
+      });
+    return nightTexturesPromise;
+  };
+
+  const totalSteps = 13;
   let completedSteps = 0;
   const reportStep = (label: string) => {
     completedSteps += 1;
@@ -354,31 +396,13 @@ export function mountCozyRoomScene(
       reportStep('Loading daytime room lighting...');
       return t;
     }),
-    loadTexture(texLoader, STAGE_ASSETS.roomNight, stageAnisotropy).then(
-      (t) => {
-        reportStep('Loading night room lighting...');
-        return t;
-      }
-    ),
     loadTexture(texLoader, STAGE_ASSETS.propsDay, stageAnisotropy).then((t) => {
       reportStep('Loading daytime room props...');
       return t;
     }),
-    loadTexture(texLoader, STAGE_ASSETS.propsNight, stageAnisotropy).then(
-      (t) => {
-        reportStep('Loading night room props...');
-        return t;
-      }
-    ),
     loadTexture(texLoader, STAGE_ASSETS.backdropDay, stageAnisotropy).then(
       (t) => {
         reportStep('Loading daytime backdrop...');
-        return t;
-      }
-    ),
-    loadTexture(texLoader, STAGE_ASSETS.backdropNight, stageAnisotropy).then(
-      (t) => {
-        reportStep('Loading night backdrop...');
         return t;
       }
     ),
@@ -420,14 +444,11 @@ export function mountCozyRoomScene(
     }),
   ])
     .then(
-      ([
+      async ([
         stageGltf,
         roomDayTex,
-        roomNightTex,
         propsDayTex,
-        propsNightTex,
         backdropDayTex,
-        backdropNightTex,
         rakaGltf,
         lilaGltf,
         miloGltf,
@@ -440,11 +461,8 @@ export function mountCozyRoomScene(
       ]) => {
         if (disposed) {
           roomDayTex.dispose();
-          roomNightTex.dispose();
           propsDayTex.dispose();
-          propsNightTex.dispose();
           backdropDayTex.dispose();
-          backdropNightTex.dispose();
           disposeObjectTree(stageGltf.scene);
           disposeObjectTree(rakaGltf.scene);
           disposeObjectTree(lilaGltf.scene);
@@ -457,11 +475,8 @@ export function mountCozyRoomScene(
         }
 
         ownedTextures.add(roomDayTex);
-        ownedTextures.add(roomNightTex);
         ownedTextures.add(propsDayTex);
-        ownedTextures.add(propsNightTex);
         ownedTextures.add(backdropDayTex);
-        ownedTextures.add(backdropNightTex);
         loadedGltfRoots.push(
           stageGltf.scene,
           rakaGltf.scene,
@@ -479,22 +494,25 @@ export function mountCozyRoomScene(
 
         const sharedRoomMat = createBakedStageMaterial(
           roomDayTex,
-          roomNightTex,
+          roomDayTex,
           moodController.nightMix,
           ownedMaterials
         );
         const sharedPropsMat = createBakedStageMaterial(
           propsDayTex,
-          propsNightTex,
+          propsDayTex,
           moodController.nightMix,
           ownedMaterials
         );
         const sharedBackdropMat = createBakedStageMaterial(
           backdropDayTex,
-          backdropNightTex,
+          backdropDayTex,
           moodController.nightMix,
           ownedMaterials
         );
+        roomNightMaterials.push(sharedRoomMat);
+        propsNightMaterials.push(sharedPropsMat);
+        backdropNightMaterials.push(sharedBackdropMat);
 
         const resolveStaticAtlasMat = (
           node: THREE.Object3D
@@ -564,10 +582,11 @@ export function mountCozyRoomScene(
             const hoverId = node.name as HoverTargetId;
             const interactiveMat = createBakedStageMaterial(
               propsDayTex,
-              propsNightTex,
+              propsDayTex,
               moodController.nightMix,
               ownedMaterials
             );
+            propsNightMaterials.push(interactiveMat);
             hoverController.registerStageNode(hoverId, node, interactiveMat);
 
             if (hoverId === 'Prop_CoffeeMug') {
@@ -599,6 +618,19 @@ export function mountCozyRoomScene(
 
         moodController.setEmissiveAccents(stringLightMat, windowGlowMat);
 
+        await yieldToMain();
+        if (disposed) return;
+
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envTarget = pmrem.fromScene(roomEnv, 0.04);
+        scene.environment = envTarget.texture;
+        roomEnv.dispose();
+        pmrem.dispose();
+
+        await yieldToMain();
+        if (disposed) return;
+
         const miloHomePos = new THREE.Vector3(
           petCornerAnchor.x - 0.16,
           petCornerAnchor.y,
@@ -622,6 +654,9 @@ export function mountCozyRoomScene(
           cukingHomePos,
         });
 
+        await yieldToMain();
+        if (disposed) return;
+
         petManager.mountPets({
           miloGltf,
           cukingGltf,
@@ -632,12 +667,23 @@ export function mountCozyRoomScene(
           petCornerAnchor,
         });
 
+        await yieldToMain();
+        if (disposed) return;
+
         if (!isSoftwareGl) {
           renderer.compile(scene, camera);
         }
         lastNow = performance.now();
         renderOnce();
         callbacks.onReady?.();
+
+        if (desiredMood === 'night') {
+          void ensureNightTexturesLoaded().then(() => {
+            if (!disposed && desiredMood === 'night') {
+              moodController.setMood('night');
+            }
+          });
+        }
 
         // Defer 912 KB paired Milo clips until after initial room render
         void loadMiloExtraClips().then((res) => {
@@ -665,6 +711,15 @@ export function mountCozyRoomScene(
 
   return {
     setMood(mood: ThemeMood) {
+      desiredMood = mood;
+      if (mood === 'night' && !nightTexturesLoaded) {
+        void ensureNightTexturesLoaded().then(() => {
+          if (!disposed && desiredMood === 'night') {
+            moodController.setMood('night');
+          }
+        });
+        return;
+      }
       moodController.setMood(mood);
     },
 
@@ -769,7 +824,7 @@ export function mountCozyRoomScene(
       ownedMaterials.forEach((m) => m.dispose());
       ownedGeometries.forEach((g) => g.dispose());
       ownedTextures.forEach((t) => t.dispose());
-      envTarget.dispose();
+      envTarget?.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);

@@ -21,7 +21,7 @@ export function TopBarControls({
       <button
         type="button"
         onClick={onResetView}
-        aria-label="Cozy Universe by Rushday.dev — Reset camera to overview"
+        title="Reset camera to overview"
         className="pointer-events-auto cozy-hud-pill cozy-tactile-btn group inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-2xl px-3.5 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span
@@ -37,6 +37,7 @@ export function TopBarControls({
           <span className="block text-xs font-semibold leading-tight text-muted-foreground">
             by Rushday.dev
           </span>
+          <span className="sr-only"> — Reset camera to overview</span>
         </span>
         <RotateCcw
           aria-hidden="true"
